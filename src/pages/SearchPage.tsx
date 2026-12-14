@@ -1,0 +1,241 @@
+import { AppCenterMessage } from "@common/components/AppCenterMessage";
+import type { TableColumn } from "@common/components/BaseTable";
+import { Drawer } from "@common/components/Drawer";
+import type { GuideConfig } from "@common/components/GuideTour";
+import { SearchBar } from "@common/components/SearchBar";
+import { SearchInput } from "@common/components/SearchInput";
+import { SearchSelect } from "@common/components/SearchSelect";
+import { TableBlock } from "@common/components/TableBlock";
+import { TableEmptyState } from "@common/components/TableEmptyState";
+import { useFeatures } from "@common/hooks/useFeatures";
+import { usePagedNav } from "@common/hooks/usePagedNav";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { KindTabs } from "../components/KindTabs";
+import { Mono, Muted, Tag, YesNo } from "../components/Marks";
+import { PagedTable } from "../components/PagedTable";
+import { PageShell } from "../components/PageShell";
+import { SignatureDetail } from "../components/SignatureDetail";
+import { PATTERN_APP, PatternFeature } from "../features";
+import { getSummary, listSignatures } from "../services/patternService";
+import type { Kind, SignatureFilters, SignatureRow, SignatureSummary } from "../types/pattern";
+import { HAS_DEPLOY, HAS_SECTION, KIND_LABEL, SECTIONS, errorText, filtersFor, fmtDate, fmtNum, isKind } from "../utils/format";
+
+const PAGE_SIZE = 50;
+
+const SEARCH_GUIDE: GuideConfig = {
+  id: "pattern/search",
+  steps: [
+    { target: "pattern-kinds", title: "종류 탭", body: "HDB · HSB · IHB · MDB · LDB 중 볼 종류를 고릅니다. 탭 옆 숫자는 그 종류의 전체 패턴 수, 오른쪽 글은 그 종류가 무엇으로 진단하는지입니다." },
+    {
+      target: "pattern-search",
+      title: "검색",
+      body: "진단명이나 패턴 값(해시 전체)으로 찾습니다. 진단명은 Trojan/Agent.3 처럼 카테고리/패밀리.변종 으로 넣고, 단어 하나만 넣으면 그 글자가 들어간 패밀리와 같은 이름의 카테고리를 찾습니다.",
+    },
+    { target: "pattern-filters", title: "거르기", body: "예외 여부, 배포 여부(HDB · IHB · MDB), 영역(MDB), 등록일이나 마지막 관측일 기준 기간으로 거릅니다. 조건을 고른 뒤 검색을 누릅니다." },
+    { target: "pattern-table", title: "패턴 목록", body: "최근 등록한 패턴부터 보여 줍니다. 종류마다 칸이 다릅니다." },
+    { target: "pattern-row", title: "상세", body: "줄을 누르면 오른쪽에 상세가 열립니다. 근거 샘플(LDB 는 서브시그)과 예외 이력을 보고, 진단명이나 샘플 MD5 를 복사합니다." },
+  ],
+};
+
+const FILTER_KEYS: (keyof SignatureFilters)[] = ["q", "except", "deployed", "section", "date_by", "days"];
+
+function readFilters(params: URLSearchParams): SignatureFilters {
+  const f: Record<string, string> = {};
+  for (const k of FILTER_KEYS) {
+    const v = params.get(k);
+    if (v) f[k] = v;
+  }
+  return f as SignatureFilters;
+}
+
+function toParams(kind: Kind, f: SignatureFilters): URLSearchParams {
+  const p = new URLSearchParams({ kind });
+  for (const [k, v] of Object.entries(filtersFor(kind, f))) if (v) p.set(k, v);
+  return p;
+}
+
+const diagCell = { textAlign: "left" as const };
+
+function columnsFor(kind: Kind, first: SignatureRow | undefined): TableColumn<SignatureRow>[] {
+  const diag: TableColumn<SignatureRow> = {
+    key: "diagname",
+    label: "진단명",
+    cellStyle: diagCell,
+    render: (r) => (
+      <b data-guide={r === first ? "pattern-row" : undefined} style={{ fontWeight: 500 }}>
+        {r.diagname}
+      </b>
+    ),
+  };
+  const reg: TableColumn<SignatureRow> = { key: "register_date", label: "등록일", render: (r) => fmtDate(r.register_date) };
+  const seen: TableColumn<SignatureRow> = { key: "latest_date", label: "마지막 관측", render: (r) => fmtDate(r.latest_date) };
+  const score: TableColumn<SignatureRow> = { key: "score", label: "점수", render: (r) => fmtNum(r.score) };
+  const except: TableColumn<SignatureRow> = { key: "is_except", label: "예외", render: (r) => <YesNo value={r.is_except} on="예외" off="-" tone="warning" /> };
+  const tail: TableColumn<SignatureRow>[] = [
+    reg,
+    seen,
+    { key: "seen_count", label: "관측 수", render: (r) => fmtNum(r.seen_count) },
+    score,
+    except,
+    { key: "deployed", label: "배포", render: (r) => <YesNo value={r.deployed} on="배포 중" off="안 됨" tone="success" /> },
+  ];
+  const hash = (label: string): TableColumn<SignatureRow> => ({ key: "hash", label, render: (r) => <Mono>{r.hash}</Mono> });
+  const size: TableColumn<SignatureRow> = { key: "size", label: "크기", render: (r) => fmtNum(r.size) };
+  switch (kind) {
+    case "hdb":
+      return [diag, hash("MD5"), size, ...tail];
+    case "hsb":
+      return [diag, hash("SHA256"), size, reg, { key: "expire_date", label: "만료일", render: (r) => (r.expire_date ? fmtDate(r.expire_date) : <Muted>-</Muted>) }, score, except];
+    case "ihb":
+      return [diag, hash("import 해시"), { key: "count", label: "함수 개수", render: (r) => fmtNum(r.count) }, ...tail];
+    case "mdb":
+      return [diag, hash("섹션 해시"), size, { key: "section_type", label: "영역", render: (r) => <Tag>{r.section_type}</Tag> }, ...tail];
+    case "ldb":
+      return [
+        diag,
+        {
+          key: "cluster_id",
+          label: "클러스터",
+          render: (r) => (
+            <>
+              {r.cluster_id} <Muted>({fmtNum(r.member_count)}개)</Muted>
+            </>
+          ),
+        },
+        { key: "subsig_count", label: "서브시그", render: (r) => `${fmtNum(r.subsig_count)}개` },
+        reg,
+        seen,
+        score,
+        except,
+      ];
+  }
+}
+
+function SearchContent() {
+  const [params, setParams] = useSearchParams();
+  const kindParam = params.get("kind");
+  const kind: Kind = isKind(kindParam) ? kindParam : "hdb";
+  const query = params.toString();
+  const applied = useMemo(() => filtersFor(kind, readFilters(new URLSearchParams(query))), [kind, query]);
+
+  const [draft, setDraft] = useState<SignatureFilters>(applied);
+  useEffect(() => setDraft(applied), [applied]); // 뒤로 가기 · 탭 변경 때 칸을 쿼리에 맞춘다
+
+  const [summary, setSummary] = useState<SignatureSummary | null>(null);
+  useEffect(() => {
+    getSummary().then(setSummary, () => setSummary(null));
+  }, []);
+
+  const [error, setError] = useState<string | null>(null);
+  const fetcher = useCallback(
+    (cursor?: string, snapshotIdx?: number, size?: number) =>
+      listSignatures(kind, applied, cursor, snapshotIdx, size).then(
+        (p) => {
+          setError(null);
+          return p;
+        },
+        (e: unknown) => {
+          setError(errorText(e));
+          throw e;
+        },
+      ),
+    [kind, applied],
+  );
+  const nav = usePagedNav<SignatureRow>({ fetcher, size: PAGE_SIZE, deps: [query] });
+
+  const [selected, setSelected] = useState<SignatureRow | null>(null);
+
+  const changeKind = (k: Kind) => {
+    if (k === kind) return;
+    setSelected(null);
+    setParams(toParams(k, applied));
+  };
+  const search = () => setParams(toParams(kind, { ...draft, q: draft.q?.trim() || undefined }));
+  const reset = () => {
+    setDraft({});
+    setParams(new URLSearchParams({ kind }));
+  };
+
+  const set = (k: keyof SignatureFilters) => (e: { target: { value: string } }) => setDraft({ ...draft, [k]: e.target.value || undefined });
+  const compact = { minWidth: 0, width: "auto" };
+  const hsbEmpty = kind === "hsb" && summary?.kinds.find((k) => k.kind === "hsb")?.total === 0;
+
+  return (
+    <>
+      <KindTabs kind={kind} summary={summary} onChange={changeKind} />
+      <SearchBar guide="pattern-search" onSearch={search} onReset={reset}>
+        <SearchInput
+          aria-label="진단명 또는 패턴 값"
+          placeholder="진단명 (예: Trojan/Agent.3) 또는 패턴 값"
+          value={draft.q ?? ""}
+          onChange={set("q")}
+          style={{ flex: 1, minWidth: "200px" }}
+        />
+        <div data-guide="pattern-filters" style={{ display: "flex", gap: "8px", alignItems: "center", flexShrink: 0 }}>
+          <SearchSelect aria-label="예외" value={draft.except ?? ""} onChange={set("except")} style={compact}>
+            <option value="">예외 전체</option>
+            <option value="1">예외만</option>
+            <option value="0">예외 아님</option>
+          </SearchSelect>
+          {HAS_DEPLOY.includes(kind) && (
+            <SearchSelect aria-label="배포" value={draft.deployed ?? ""} onChange={set("deployed")} style={compact}>
+              <option value="">배포 전체</option>
+              <option value="1">배포 중</option>
+              <option value="0">배포 안 됨</option>
+            </SearchSelect>
+          )}
+          {HAS_SECTION.includes(kind) && (
+            <SearchSelect aria-label="영역" value={draft.section ?? ""} onChange={set("section")} style={compact}>
+              <option value="">영역 전체</option>
+              {SECTIONS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </SearchSelect>
+          )}
+          <SearchSelect aria-label="기간 기준" value={draft.date_by ?? "reg"} onChange={set("date_by")} style={compact}>
+            <option value="reg">등록일</option>
+            <option value="seen">마지막 관측일</option>
+          </SearchSelect>
+          <SearchSelect aria-label="기간" value={draft.days ?? ""} onChange={set("days")} style={compact}>
+            <option value="">기간 전체</option>
+            <option value="7">최근 7일</option>
+            <option value="30">최근 30일</option>
+            <option value="90">최근 90일</option>
+            <option value="365">최근 1년</option>
+          </SearchSelect>
+        </div>
+      </SearchBar>
+      {hsbEmpty ? (
+        <TableBlock guide="pattern-table">
+          <TableEmptyState>등록된 {KIND_LABEL.hsb} 패턴이 없습니다</TableEmptyState>
+        </TableBlock>
+      ) : (
+        <PagedTable
+          guide="pattern-table"
+          nav={nav}
+          columns={columnsFor(kind, nav.items[0])}
+          rowKey={(r) => r.id}
+          onRowClick={setSelected}
+          empty="조건에 맞는 패턴이 없습니다"
+          error={error ?? nav.error}
+          dense
+        />
+      )}
+      <Drawer isOpen={selected !== null} onClose={() => setSelected(null)} width="560px">
+        {selected && <SignatureDetail key={`${selected.kind}-${selected.id}`} kind={selected.kind} id={selected.id} onClose={() => setSelected(null)} />}
+      </Drawer>
+    </>
+  );
+}
+
+export function SearchPage() {
+  const { can, loaded } = useFeatures(PATTERN_APP);
+  return (
+    <PageShell title="패턴 검색" guide={SEARCH_GUIDE}>
+      {loaded && (can(PatternFeature.VIEW) ? <SearchContent /> : <AppCenterMessage>패턴을 볼 권한이 없습니다</AppCenterMessage>)}
+    </PageShell>
+  );
+}

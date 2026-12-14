@@ -1,0 +1,11 @@
+/**
+ * 패턴 앱 기능 키 — BE pattern_service src/features.py 와 같은 값.
+ * 관리자가 admin 앱 → 앱 상세 → 기능 권한에서 기능별 최소 등급·허용 팀을 정한다.
+ * 화면은 useFeatures(PATTERN_APP).can(키) 로 화면·버튼을 숨기고, 실제 차단은 BE 가 한다.
+ */
+export const PATTERN_APP = "/pattern";
+
+export const PatternFeature = {
+  /** 패턴 검색 · 상세 보기 */
+  VIEW: "view",
+} as const;

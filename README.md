@@ -1,8 +1,6 @@
 # iRMS 패턴 App
 
-iRMS 패턴 앱 (placeholder).
-
-공통 AppLayout 셸에 "아직 서비스 하지 않습니다." 메시지만 표시한다. 추후 기능이 구현되면 메인 영역 내용이 채워진다.
+iRMS 패턴 앱. photon 패턴(HDB · HSB · IHB · MDB · LDB)을 종류 탭으로 검색하고, 행을 누르면 오른쪽 창에 패턴 상세 · 근거 샘플 · LDB 서브시그 · 예외 이력을 보여 준다. API 는 BE `pattern-service`(`/api/pattern/*`).
 
 ## 개발
 
@@ -12,3 +10,9 @@ npm run dev
 ```
 
 기본 포트: 3006, 경로: `/pattern/`
+
+## 빌드
+
+```bash
+npm run build   # tsc 타입 검사 + vite build
+```
