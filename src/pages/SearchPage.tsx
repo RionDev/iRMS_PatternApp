@@ -112,6 +112,38 @@ function columnsFor(kind: Kind, first: SignatureRow | undefined): TableColumn<Si
   }
 }
 
+/** 검색 결과 표 — 쿼리마다 key 로 다시 마운트한다. nav · 오류 state 가 이 안에 있어 쿼리끼리 섞이지 않는다. */
+function SearchResults({ kind, filters, onRowClick }: { kind: Kind; filters: SignatureFilters; onRowClick: (r: SignatureRow) => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const fetcher = useCallback(
+    (cursor?: string, snapshotIdx?: number, size?: number) =>
+      listSignatures(kind, filters, cursor, snapshotIdx, size).then(
+        (p) => {
+          setError(null);
+          return p;
+        },
+        (e: unknown) => {
+          setError(errorText(e));
+          throw e;
+        },
+      ),
+    [kind, filters],
+  );
+  const nav = usePagedNav<SignatureRow>({ fetcher, size: PAGE_SIZE });
+  return (
+    <PagedTable
+      guide="pattern-table"
+      nav={nav}
+      columns={columnsFor(kind, nav.items[0])}
+      rowKey={(r) => r.id}
+      onRowClick={onRowClick}
+      empty="조건에 맞는 패턴이 없습니다"
+      error={error ?? nav.error}
+      dense
+    />
+  );
+}
+
 function SearchContent() {
   const [params, setParams] = useSearchParams();
   const kindParam = params.get("kind");
@@ -127,22 +159,6 @@ function SearchContent() {
     getSummary().then(setSummary, () => setSummary(null));
   }, []);
 
-  const [error, setError] = useState<string | null>(null);
-  const fetcher = useCallback(
-    (cursor?: string, snapshotIdx?: number, size?: number) =>
-      listSignatures(kind, applied, cursor, snapshotIdx, size).then(
-        (p) => {
-          setError(null);
-          return p;
-        },
-        (e: unknown) => {
-          setError(errorText(e));
-          throw e;
-        },
-      ),
-    [kind, applied],
-  );
-  const nav = usePagedNav<SignatureRow>({ fetcher, size: PAGE_SIZE, deps: [query] });
 
   const [selected, setSelected] = useState<SignatureRow | null>(null);
 
@@ -213,16 +229,9 @@ function SearchContent() {
           <TableEmptyState>등록된 {KIND_LABEL.hsb} 패턴이 없습니다</TableEmptyState>
         </TableBlock>
       ) : (
-        <PagedTable
-          guide="pattern-table"
-          nav={nav}
-          columns={columnsFor(kind, nav.items[0])}
-          rowKey={(r) => r.id}
-          onRowClick={setSelected}
-          empty="조건에 맞는 패턴이 없습니다"
-          error={error ?? nav.error}
-          dense
-        />
+        // 쿼리(종류 + 조건)마다 다시 마운트 — 요청 중에 탭 · 검색을 바꿔도 옛 응답 · 옛 오류가 새 표에 남지 않는다
+        // (common usePagedNav 는 요청 중이면 새 요청을 버린다)
+        <SearchResults key={`${kind}?${query}`} kind={kind} filters={applied} onRowClick={setSelected} />
       )}
       <Drawer isOpen={selected !== null} onClose={() => setSelected(null)} width="560px">
         {selected && <SignatureDetail key={`${selected.kind}-${selected.id}`} kind={selected.kind} id={selected.id} onClose={() => setSelected(null)} />}
