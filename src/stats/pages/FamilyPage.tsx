@@ -15,7 +15,7 @@ import { statsGuide } from '../utils/guide';
 import { searchUrl } from '../utils/kinds';
 
 const GUIDE = statsGuide('family', [
-  { target: 'family-rank', title: '패밀리 순위', body: '기간 등록이 많은 패밀리 상위 20개와 나머지 합입니다. 급상승 보기에서는 전주보다 크게 늘어난 순서로 바뀝니다. 패밀리를 누르면 그 패밀리로 패턴 검색을 엽니다.' },
+  { target: 'family-rank', title: '패밀리 순위', body: '기간 등록이 많은 패밀리 상위 20개와 나머지 합입니다. 급상승 보기에서는 전주보다 크게 늘어난 순서로 바뀝니다. 패밀리를 누르면 그 패밀리로 패턴 검색을 엽니다. 종류를 고르지 않았으면 HDB 탭으로 엽니다.' },
   { target: 'family-new', title: '새로 나타난 패밀리', body: '기간 안에 처음 생긴 패밀리입니다.' },
 ]);
 
@@ -75,7 +75,7 @@ function Content() {
           wide
           guide="family-rank"
           csv={rankState.data ? rankCsv(rankState.data.items, rising ? null : (fam.data?.others ?? null)) : undefined}
-          note="상위 20개와 나머지 합. 급상승 보기에서는 전주 대비 증가가 큰 순서로 바뀝니다. 패밀리를 누르면 패턴 검색을 엽니다."
+          note={`상위 20개와 나머지 합. 급상승 보기에서는 전주 대비 증가가 큰 순서로 바뀝니다. 패밀리를 누르면 패턴 검색을 엽니다${kind ? '' : '(종류를 고르지 않았으면 HDB 탭)'}.`}
         >
           <StatBody state={rankState} height={200} isEmpty={(x) => (x?.items.length ?? 0) === 0} emptyText={rising ? '급상승 패밀리가 없습니다' : '해당 기간 데이터가 없습니다'}>
             {(x) => {
@@ -100,7 +100,7 @@ function Content() {
           }
         >
           <StatBody state={cat} height={200}>
-            {(x) => <HBars rows={[...x.items.map((c) => ({ key: c.id, label: c.name, value: c.count })), ...(x.others > 0 ? [{ key: 'others', label: '그 밖', value: x.others }] : [])]} />}
+            {(x) => <HBars share rows={x.items.map((c) => ({ key: c.id, label: c.name, value: c.count }))} others={x.others} />}
           </StatBody>
         </ChartCard>
         <ChartCard

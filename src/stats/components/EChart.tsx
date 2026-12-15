@@ -34,7 +34,10 @@ export function EChart({ option, height, onClick }: EChartProps) {
     window.addEventListener('resize', handleResize);
     return () => {
       window.removeEventListener('resize', handleResize);
-      chart.dispose();
+      if (!chart.isDisposed()) {
+        chart.off('click');
+        chart.dispose();
+      }
       chartRef.current = null;
     };
   }, []);
@@ -49,7 +52,7 @@ export function EChart({ option, height, onClick }: EChartProps) {
     const handler = (params: unknown) => onClick(params as ChartClickParams);
     chart.on('click', handler);
     return () => {
-      chart.off('click', handler);
+      if (!chart.isDisposed()) chart.off('click', handler);
     };
   }, [onClick]);
 

@@ -47,6 +47,8 @@ function readFilters(params: URLSearchParams): SignatureFilters {
     const v = params.get(k);
     if (v) f[k] = v;
   }
+  // 기간(from · to)과 최근 N일은 함께 쓰지 않는다 — 주소에 기간이 있으면 days 를 버린다
+  if (f.from || f.to) delete f.days;
   return f as SignatureFilters;
 }
 
@@ -234,7 +236,7 @@ function SearchContent() {
             <option value="reg">등록일</option>
             <option value="seen">마지막 관측일</option>
           </SearchSelect>
-          <SearchSelect aria-label="기간" value={draft.days ?? ""} onChange={set("days")} style={compact}>
+          <SearchSelect aria-label="기간" value={draft.days ?? ""} onChange={(e) => setDraft({ ...draft, days: e.target.value || undefined, from: undefined, to: undefined })} style={compact}>
             <option value="">기간 전체</option>
             <option value="7">최근 7일</option>
             <option value="30">최근 30일</option>

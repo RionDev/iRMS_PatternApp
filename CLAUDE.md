@@ -19,7 +19,7 @@
 - 표 칸은 종류마다 다르다(목업 그대로, `SearchPage` `columnsFor`). HSB 전체 0건이면 표 대신 "등록된 HSB 패턴이 없습니다"
 - BE 400 · 404 detail 은 표 · 상세 오류 문구로 그대로 보인다(`errorText`)
 - 타입 `types/pattern.ts` 는 BE `schemas.py` 와 같은 이름 · 칸. 해시는 소문자 hex, 날짜는 ISO 문자열로 온다
-- 검색 주소 쿼리 `from · to`(YYYY-MM-DD)는 통계 막대에서 넘어온 기간. 고르기에 없어 검색줄에 꼬리표로 보이고 × 로 지운다. 그대로 BE 목록 API 에 보낸다
+- 검색 주소 쿼리 `from · to`(YYYY-MM-DD)는 통계 막대에서 넘어온 기간. 고르기에 없어 검색줄에 꼬리표로 보이고 × 로 지운다. 그대로 BE 목록 API 에 보낸다. 최근 N일(`days`)과 함께 쓰지 않는다 — 주소에 기간이 있으면 days 를 버리고, 기간 고르기를 바꾸면 from · to 를 지운다
 
 ## 통계 (`src/stats/`)
 
@@ -28,7 +28,8 @@
 - 급상승(`rising`)은 패밀리 순위만 `/stats/family/rising` 을 부르고, 다른 카드 · KPI 는 주간 값(`toApiView`) + "주간 기준"
 - null(재관측 · 배포 · 배포율)은 "—" 로 보인다. 0 으로 바꾸지 않는다. id 0 이름은 BE 가 "알 수 없음" 으로 준다(패밀리 링크 없음)
 - 일별 등록 막대 클릭 → `/?kind=<종류>&from=<날짜>&to=<날짜>`(전체 보기의 월 막대는 그 달 1일~말일), 패밀리 클릭 → `/?kind=<고른 종류 또는 hdb>&q=<패밀리>`
-- 카드 CSV 는 받은 값 그대로(`utils/csv.ts`, UTF-8 BOM, null 은 빈 칸), 파일명 `pattern-stats-<카드>-<view>.csv`. export_csv 기능이 없으면 버튼을 숨긴다
+- 카테고리 비중의 "그 밖" 은 `HBars` `others` 로 막대 없이 마지막 줄, 막대 길이는 이름 있는 행 기준, `share` 로 비중(%)을 붙인다
+- 카드 CSV 는 받은 값 그대로(`utils/csv.ts`, UTF-8 BOM, null 은 빈 칸, `= + - @` 탭 · CR 로 시작하는 문자열 칸은 앞에 `'`), 파일명 `pattern-stats-<카드>-<view>.csv`. export_csv 기능이 없으면 버튼을 숨긴다
 - 통계 화면은 echarts 가 커서 lazy(`stats/pages/lazy.ts`) — stats 기능이 있으면 다른 화면에서 미리 받아 둔다
 - 테스트: `npx vitest run src` (jsdom, `src/stats/test/setup.ts`)
 
