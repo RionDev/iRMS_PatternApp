@@ -9,7 +9,7 @@
 - 거르기: 예외 여부(전 종류), 배포 여부(HDB · IHB · MDB), 영역(MDB), 등록일 · 마지막 관측일 기준 최근 N일
 - 상세: 패턴 칸 · 근거 샘플(LDB 는 대표 샘플 + 서브시그) · 예외 이력, "진단명 복사" · "샘플 MD5 복사"(근거 샘플 있을 때)
 - 통계 `/stats/*` (`stats/`, stats 기능): `등록` /stats/register · `패밀리` /stats/family · `근거 샘플` /stats/sample · `배포 · 예외` /stats/deploy, `/stats` → register(쿼리 유지). API 는 BE `/api/pattern/stats/*`(scheduler 가 채운 irms-db `stats_pattern_*`)
-- 250 데몬 정책 화면("데몬 관리")은 이 앱에 두지 않는다 — 샘플 앱 `/sample/daemons` (2026-12-15 옮김). 메뉴는 `패턴 검색` + `통계` 그룹(stats 기능 있을 때만, `navigation.tsx`)
+- 250 데몬 정책 화면("데몬 관리")은 이 앱에 두지 않는다 — 샘플 앱 `/sample/daemons`. 메뉴는 `패턴 검색` + `통계` 그룹(stats 기능 있을 때만, `navigation.tsx`)
 
 ## 고유 규칙
 
