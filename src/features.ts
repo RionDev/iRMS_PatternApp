@@ -8,8 +8,4 @@ export const PATTERN_APP = "/pattern";
 export const PatternFeature = {
   /** 패턴 검색 · 상세 보기 */
   VIEW: "view",
-  /** 데몬 관리 화면 · 메뉴 — 데몬 정책 조회 (Member~) */
-  DAEMON_VIEW: "daemon_view",
-  /** 데몬 정책 저장 · 되돌리기 버튼, 입력 칸 (Lead~) */
-  DAEMON_EDIT: "daemon_edit",
 } as const;
