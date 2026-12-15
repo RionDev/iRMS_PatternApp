@@ -1,6 +1,6 @@
 # iRMS 패턴 App
 
-패턴 앱 — photon 패턴(HDB · HSB · IHB · MDB · LDB)을 종류 탭으로 찾아본다. API 는 BE `pattern_service`(`/api/pattern/*`, photon-db 읽기 전용). 1차는 보기만 한다(수정 · 공개 API · 샘플 앱 링크 없음).
+패턴 앱 — photon 패턴(HDB · HSB · IHB · MDB · LDB)을 종류 탭으로 찾아본다. API 는 BE `pattern_service`(`/api/pattern/*`). 검색 · 통계는 photon-db 읽기, 예외 · 등록 메뉴는 photon-db 에 쓴다(BE 가 쓰기 연결을 따로 가진다). 공개 API · 샘플 앱 링크는 없다.
 
 ## 책임
 
@@ -9,7 +9,10 @@
 - 거르기: 예외 여부(전 종류), 배포 여부(HDB · IHB · MDB), 영역(MDB), 등록일 · 마지막 관측일 기준 최근 N일
 - 상세: 패턴 칸 · 근거 샘플(LDB 는 대표 샘플 + 서브시그) · 예외 이력, "진단명 복사" · "샘플 MD5 복사"(근거 샘플 있을 때)
 - 통계 `/stats/*` (`stats/`, stats 기능): `등록` /stats/register · `패밀리` /stats/family · `근거 샘플` /stats/sample · `배포 · 예외` /stats/deploy, `/stats` → register(쿼리 유지). API 는 BE `/api/pattern/stats/*`(scheduler 가 채운 irms-db `stats_pattern_*`)
-- 예외 · 등록 `/tools/*` (`tools/`, except 또는 register 기능): `키 추출` /tools/extract(파일 올리기 → phtracy 키 추출 → 결과 표에서 키를 골라 예외 창 · 등록 창), `진단명 예외` /tools/diag(except 만). API 는 BE `/api/pattern/jobs*` · `/api/pattern/register/*`
+- 예외 · 등록 `/tools/*` (`tools/`, except 또는 register 기능): 사이드 메뉴 `예외 · 등록` 그룹.
+  - `키 추출` /tools/extract: 파일 올리기 → phtracy 키 추출 → 결과 표에서 키를 골라 예외 창(except) · 등록 창(register). 작업은 만든 사람만 보고 24시간 뒤 지워진다
+  - `진단명 예외` /tools/diag(except 만): 진단명을 줄마다 넣어 조회 → 조회된 패턴(호스트 전체 포함 선택)을 골라 예외 처리
+  - API 는 BE `/api/pattern/jobs*` · `/api/pattern/register/*` · `/api/pattern/diag/*`
 - 250 데몬 정책 화면("데몬 관리")은 이 앱에 두지 않는다 — 샘플 앱 `/sample/daemons`. 메뉴는 `패턴 검색` + `예외 · 등록` 그룹(except 또는 register) + `통계` 그룹(stats 기능 있을 때만, `navigation.tsx`)
 
 ## 고유 규칙
