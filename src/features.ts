@@ -8,4 +8,8 @@ export const PATTERN_APP = "/pattern";
 export const PatternFeature = {
   /** 패턴 검색 · 상세 보기 */
   VIEW: "view",
+  /** 통계 메뉴 (등록 · 패밀리 · 근거 샘플 · 배포 · 예외) */
+  STATS: "stats",
+  /** CSV 내보내기 — 통계 카드 CSV · 패턴 검색 결과 CSV */
+  EXPORT_CSV: "export_csv",
 } as const;

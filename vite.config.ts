@@ -1,3 +1,4 @@
+/// <reference types="vitest" />
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
@@ -29,6 +30,10 @@ export default defineConfig(({ mode }) => {
             },
           }
         : undefined,
+    },
+    test: {
+      // 통계 화면 테스트(jsdom)용 — 공통 themeStore 가 import 시 matchMedia 를 부른다
+      setupFiles: ['./src/stats/test/setup.ts'],
     },
   };
 });

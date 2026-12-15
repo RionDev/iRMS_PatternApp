@@ -90,4 +90,7 @@ export interface SignatureFilters {
   section?: string;
   date_by?: "reg" | "seen";
   days?: string;
+  /** 기간 시작 · 끝 YYYY-MM-DD (통계 막대에서 넘어올 때). date_by 기준 */
+  from?: string;
+  to?: string;
 }

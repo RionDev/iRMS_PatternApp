@@ -8,7 +8,8 @@
 - 검색어는 진단명(`카테고리/패밀리.변종.종류글자`, 단어 하나면 패밀리 포함 · 카테고리 일치) 또는 해시 전체값. 해석은 BE 가 한다
 - 거르기: 예외 여부(전 종류), 배포 여부(HDB · IHB · MDB), 영역(MDB), 등록일 · 마지막 관측일 기준 최근 N일
 - 상세: 패턴 칸 · 근거 샘플(LDB 는 대표 샘플 + 서브시그) · 예외 이력, "진단명 복사" · "샘플 MD5 복사"(근거 샘플 있을 때)
-- 250 데몬 정책 화면("데몬 관리")은 이 앱에 두지 않는다 — 샘플 앱 `/sample/daemons` (2026-12-15 옮김). 메뉴는 `패턴 검색` 하나
+- 통계 `/stats/*` (`stats/`, stats 기능): `등록` /stats/register · `패밀리` /stats/family · `근거 샘플` /stats/sample · `배포 · 예외` /stats/deploy, `/stats` → register(쿼리 유지). API 는 BE `/api/pattern/stats/*`(scheduler 가 채운 irms-db `stats_pattern_*`)
+- 250 데몬 정책 화면("데몬 관리")은 이 앱에 두지 않는다 — 샘플 앱 `/sample/daemons` (2026-12-15 옮김). 메뉴는 `패턴 검색` + `통계` 그룹(stats 기능 있을 때만, `navigation.tsx`)
 
 ## 고유 규칙
 
@@ -18,11 +19,23 @@
 - 표 칸은 종류마다 다르다(목업 그대로, `SearchPage` `columnsFor`). HSB 전체 0건이면 표 대신 "등록된 HSB 패턴이 없습니다"
 - BE 400 · 404 detail 은 표 · 상세 오류 문구로 그대로 보인다(`errorText`)
 - 타입 `types/pattern.ts` 는 BE `schemas.py` 와 같은 이름 · 칸. 해시는 소문자 hex, 날짜는 ISO 문자열로 온다
+- 검색 주소 쿼리 `from · to`(YYYY-MM-DD)는 통계 막대에서 넘어온 기간. 고르기에 없어 검색줄에 꼬리표로 보이고 × 로 지운다. 그대로 BE 목록 API 에 보낸다
+
+## 통계 (`src/stats/`)
+
+- 부품은 샘플 앱 `src/stats` 에서 필요한 것만 복사(EChart · SegmentedToggle · StatBody · useStat · view 유틸). 카드 · KPI · 가로 막대 · 표는 목업 모양으로 새로 둔다(`components/ChartCard · KpiCard · HBars · StatTable`)
+- 보기 · 종류는 URL `?view=&kind=` 가 정본(`hooks/useStatsQuery`). view 가 없거나 틀리면 week 로 replace. 메뉴 링크에도 붙여 화면을 옮겨도 유지한다
+- 급상승(`rising`)은 패밀리 순위만 `/stats/family/rising` 을 부르고, 다른 카드 · KPI 는 주간 값(`toApiView`) + "주간 기준"
+- null(재관측 · 배포 · 배포율)은 "—" 로 보인다. 0 으로 바꾸지 않는다. id 0 이름은 BE 가 "알 수 없음" 으로 준다(패밀리 링크 없음)
+- 일별 등록 막대 클릭 → `/?kind=<종류>&from=<날짜>&to=<날짜>`(전체 보기의 월 막대는 그 달 1일~말일), 패밀리 클릭 → `/?kind=<고른 종류 또는 hdb>&q=<패밀리>`
+- 카드 CSV 는 받은 값 그대로(`utils/csv.ts`, UTF-8 BOM, null 은 빈 칸), 파일명 `pattern-stats-<카드>-<view>.csv`. export_csv 기능이 없으면 버튼을 숨긴다
+- 통계 화면은 echarts 가 커서 lazy(`stats/pages/lazy.ts`) — stats 기능이 있으면 다른 화면에서 미리 받아 둔다
+- 테스트: `npx vitest run src` (jsdom, `src/stats/test/setup.ts`)
 
 ## 앱·기능 권한 (필수)
 
 - 페이지 진입은 `useAppAccess("/pattern")`, **API 를 부르는 메뉴·버튼은 모두 `useFeatures("/pattern").can(<기능 키>)` 로 숨긴다**
-- 기능 키는 `src/features.ts` — BE `src/features.py` 와 같은 값. 지금은 `view`(패턴 보기, Member~) 하나. 없으면 "패턴을 볼 권한이 없습니다"
+- 기능 키는 `src/features.ts` — BE `src/features.py` 와 같은 값. `view`(패턴 보기, Member~), `stats`(패턴 통계, 통계 메뉴), `export_csv`(CSV 내보내기, 카드 CSV 버튼). view 가 없으면 "패턴을 볼 권한이 없습니다"
 - 역할(`user.role === ...`)로 직접 분기하지 않는다 — 직위·팀 제한은 관리자가 admin 앱 → 앱 상세 → 기능 권한에서 정한다
 - 새 기능이면 BE 에 먼저 추가한다
 - FE 는 숨기기만 한다. 실제 차단은 BE `feature_dependency` 가 JWT·API 키 모두 같은 규칙으로 한다 (403). 상세: `common/docs/auth.md` "useFeatures"
@@ -30,3 +43,4 @@
 ## 사용 안내
 
 - `pattern/search`: 종류 탭 · 검색(진단명 형식 예) · 거르기 · 표 · 상세(첫 줄). 화면에 기능을 더하면 안내 단계도 같이 고친다
+- `pattern/stats-register` · `pattern/stats-family` · `pattern/stats-sample` · `pattern/stats-deploy`: 공통 앞 단계(메뉴 · 보기 · 종류 · 요약, `stats/utils/guide.ts`) + 화면 카드 + CSV

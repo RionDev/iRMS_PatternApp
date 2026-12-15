@@ -8,6 +8,7 @@ import { SearchSelect } from "@common/components/SearchSelect";
 import { TableBlock } from "@common/components/TableBlock";
 import { TableEmptyState } from "@common/components/TableEmptyState";
 import { useFeatures } from "@common/hooks/useFeatures";
+import { useThemeStore } from "@common/stores/themeStore";
 import { usePagedNav } from "@common/hooks/usePagedNav";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -38,7 +39,7 @@ const SEARCH_GUIDE: GuideConfig = {
   ],
 };
 
-const FILTER_KEYS: (keyof SignatureFilters)[] = ["q", "except", "deployed", "section", "date_by", "days"];
+const FILTER_KEYS: (keyof SignatureFilters)[] = ["q", "except", "deployed", "section", "date_by", "days", "from", "to"];
 
 function readFilters(params: URLSearchParams): SignatureFilters {
   const f: Record<string, string> = {};
@@ -144,6 +145,23 @@ function SearchResults({ kind, filters, onRowClick }: { kind: Kind; filters: Sig
   );
 }
 
+/** 통계 화면에서 넘어온 기간(from · to) — 고르기에 없는 값이라 꼬리표로 보이고 × 로 지운다 */
+function SpanChip({ from, to, by, onClear }: { from?: string; to?: string; by?: string; onClear: () => void }) {
+  const { theme } = useThemeStore();
+  const c = theme.colors;
+  const span = from && to && from === to ? from : `${from ?? ""} ~ ${to ?? ""}`;
+  return (
+    <span
+      style={{ display: "inline-flex", alignItems: "center", gap: "6px", whiteSpace: "nowrap", fontSize: theme.fontSize.sm, color: c.primary, border: `1px solid ${c.primary}`, borderRadius: theme.radius.sm, padding: "4px 8px" }}
+    >
+      {by === "seen" ? "마지막 관측일" : "등록일"} {span}
+      <button type="button" aria-label="기간 지우기" onClick={onClear} style={{ border: 0, background: "none", color: c.primary, cursor: "pointer", padding: 0, fontSize: theme.fontSize.base, lineHeight: 1 }}>
+        ×
+      </button>
+    </span>
+  );
+}
+
 function SearchContent() {
   const [params, setParams] = useSearchParams();
   const kindParam = params.get("kind");
@@ -168,6 +186,7 @@ function SearchContent() {
     setParams(toParams(k, applied));
   };
   const search = () => setParams(toParams(kind, { ...draft, q: draft.q?.trim() || undefined }));
+  const clearSpan = () => setParams(toParams(kind, { ...applied, from: undefined, to: undefined }));
   const reset = () => {
     setDraft({});
     setParams(new URLSearchParams({ kind }));
@@ -222,6 +241,7 @@ function SearchContent() {
             <option value="90">최근 90일</option>
             <option value="365">최근 1년</option>
           </SearchSelect>
+          {(applied.from || applied.to) && <SpanChip from={applied.from} to={applied.to} by={applied.date_by} onClear={clearSpan} />}
         </div>
       </SearchBar>
       {hsbEmpty ? (
