@@ -63,3 +63,6 @@ export function errorText(e: unknown): string {
   }
   return "요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요";
 }
+
+/** CSV 내보내기 줄 수 상한 — BE export.csv 와 같은 값 */
+export const EXPORT_CSV_MAX_ROWS = 100000;

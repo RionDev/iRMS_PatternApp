@@ -18,9 +18,11 @@ import { PagedTable } from "../components/PagedTable";
 import { PageShell } from "../components/PageShell";
 import { SignatureDetail } from "../components/SignatureDetail";
 import { PATTERN_APP, PatternFeature } from "../features";
-import { getSummary, listSignatures } from "../services/patternService";
+import { exportSignaturesCsv, getSummary, listSignatures } from "../services/patternService";
 import type { Kind, SignatureFilters, SignatureRow, SignatureSummary } from "../types/pattern";
-import { HAS_DEPLOY, HAS_SECTION, KIND_LABEL, SECTIONS, errorText, filtersFor, fmtDate, fmtNum, isKind } from "../utils/format";
+import { saveBlob } from "../utils/saveBlob";
+import { Button } from "@common/components/Button";
+import { EXPORT_CSV_MAX_ROWS, HAS_DEPLOY, HAS_SECTION, KIND_LABEL, SECTIONS, errorText, filtersFor, fmtDate, fmtNum, isKind } from "../utils/format";
 
 const PAGE_SIZE = 50;
 
@@ -35,6 +37,11 @@ const SEARCH_GUIDE: GuideConfig = {
     },
     { target: "pattern-filters", title: "거르기", body: "예외 여부, 배포 여부(HDB · IHB · MDB), 영역(MDB), 등록일이나 마지막 관측일 기준 기간으로 거릅니다. 조건을 고른 뒤 검색을 누릅니다." },
     { target: "pattern-table", title: "패턴 목록", body: "최근 등록한 패턴부터 보여 줍니다. 종류마다 칸이 다릅니다." },
+    {
+      target: "pattern-export",
+      title: "CSV 내보내기",
+      body: "지금 종류 · 조건 그대로 검색 결과를 CSV 파일로 받습니다. 최대 100,000줄까지 담기고, 동시에 여러 개를 받으면 잠시 기다려야 할 수 있습니다.",
+    },
     { target: "pattern-row", title: "상세", body: "줄을 누르면 오른쪽에 상세가 열립니다. 근거 샘플(LDB 는 서브시그)과 예외 이력을 보고, 진단명이나 샘플 MD5 를 복사합니다." },
   ],
 };
@@ -133,8 +140,39 @@ function SearchResults({ kind, filters, onRowClick }: { kind: Kind; filters: Sig
     [kind, filters],
   );
   const nav = usePagedNav<SignatureRow>({ fetcher, size: PAGE_SIZE });
+  const { can } = useFeatures(PATTERN_APP);
+  const { theme } = useThemeStore();
+  const [busy, setBusy] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportCsv = async () => {
+    if (busy) return;
+    setBusy(true);
+    setExportError(null);
+    try {
+      const { blob, filename } = await exportSignaturesCsv(kind, filters);
+      saveBlob(blob, filename);
+    } catch (e) {
+      setExportError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <PagedTable
+    <>
+      {can(PatternFeature.EXPORT_CSV) && (
+        <div data-guide="pattern-export" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "10px", marginBottom: "8px" }}>
+          {exportError && (
+            <span role="alert" style={{ color: theme.colors.danger, fontSize: theme.fontSize.sm }}>
+              {exportError}
+            </span>
+          )}
+          {nav.total > EXPORT_CSV_MAX_ROWS && <span style={{ color: theme.colors.textMuted, fontSize: theme.fontSize.sm }}>최대 100,000줄</span>}
+          <Button variant="secondary" type="button" disabled={busy} onClick={exportCsv}>
+            {busy ? "내려받는 중…" : "CSV 내보내기"}
+          </Button>
+        </div>
+      )}
+      <PagedTable
       guide="pattern-table"
       nav={nav}
       columns={columnsFor(kind, nav.items[0])}
@@ -144,6 +182,7 @@ function SearchResults({ kind, filters, onRowClick }: { kind: Kind; filters: Sig
       error={error ?? nav.error}
       dense
     />
+    </>
   );
 }
 
