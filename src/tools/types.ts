@@ -79,6 +79,12 @@ export interface OperationRow {
   done: boolean;
   /** except: sample · exception_key · signature / register: sample · storage · signature · cluster */
   steps: Record<string, StepState>;
+  /* register 만 */
+  skip?: string;
+  ldb?: boolean;
+  ldb_able?: boolean;
+  /** key_id → 시작 때 판정한 상태 */
+  states?: Record<string, RegisterKeyState>;
 }
 
 export type OperationType = "except" | "register";
@@ -94,11 +100,17 @@ export interface Operation {
   stopping?: boolean;
   error?: string;
   rows: OperationRow[];
-  /** register — Task 5 가 돌려줄 것으로 보는 값 (있으면 표시 · 이어 하기에 쓴다) */
+  /* register 만 */
   category_id?: number;
+  category?: string;
   family?: string;
   diagname?: string;
-  ldb_nodes?: number[];
+  diagname_id?: number | null;
+  ldb_nodes?: NodeRef[];
+  /** 큐에 넣은 줄 중 아직 안 끝난 것이 있다 */
+  cluster_pending?: boolean;
+  /** 큐 상태가 120초 동안 바뀌지 않았다 (sigext 가 가져가지 않음) */
+  cluster_stalled?: boolean;
 }
 
 export interface JobDetail {
@@ -124,43 +136,92 @@ export interface KeyLookupItem extends JobKey {
   node: number;
 }
 
-/* ──── 등록 (Task 5 인터페이스 — plan 기준, BE 가 생기면 맞춰 본다) ──── */
+/* ──── 등록 (BE Task 5 `register.py` · `schemas.py` 와 같은 모양) ──── */
 
 export interface SignatureCategory {
   id: number;
   name: string;
 }
 
-/** GET /api/pattern/register/options — category 목록 + 등록 창을 열 수 없는 이유(score 정책 없음 · black 저장 위치 없음) */
-export interface RegisterOptions {
-  categories: SignatureCategory[];
-  /** 등록할 수 없는 이유 (photon-tool open_register 문구). 없으면 등록 가능 */
-  errors?: string[];
+/** NpSigExt SIG_SCORE_* (정책이 없으면 null) */
+export interface ScorePolicy {
+  priority: number;
+  locales: number[];
+  sources: number[];
+  categories: number[];
+  keywords: string[];
 }
 
-/** 미리보기 키 상태 — 등록할 것 · 기등록(같은 진단명) · 진단명 충돌 · 예외됨 */
+/** GET /api/pattern/register/options — errors 가 비어 있지 않으면 등록할 수 없다 (photon-tool open_register 문구) */
+export interface RegisterOptions {
+  categories: SignatureCategory[];
+  errors: string[];
+  score_policy: ScorePolicy | null;
+}
+
+/** 키 상태 — 등록할 것 · 기등록(같은 진단명) · 진단명 충돌 · 예외됨 */
 export type RegisterKeyState = "register" | "registered" | "conflict" | "excepted";
 
 export interface RegisterPreviewKey {
   key_id: number;
   kind: KeyKind;
+  hash: string;
   state: RegisterKeyState;
-  /** 기등록 · 충돌이면 이미 있는 진단명 */
-  diagname?: string;
+  /** 기등록 · 충돌 · 예외됨이면 이미 있는 진단명 */
+  diagname: string | null;
+  signature_id: number | null;
+  /** 넣으면 받을 score (뺀 줄 · 정책 없음이면 null) */
+  score: number | null;
 }
+
+/** ① 샘플 판정 — 원본 노드는 null */
+export type RegisterSample = "new" | "promoted" | "resumed" | "existing" | "white" | "unavailable";
 
 export interface RegisterPreviewRow {
   file: number;
   node: number;
   label: string;
   format: string;
-  /** 노드째 뺄 때 이유 (원본 · white · 기등록 샘플) */
-  skip?: string;
+  /** "" 이면 등록, 아니면 노드째 뺀 이유 (원본 · white · 기등록 샘플 · 산출물 없음) */
+  skip: string;
+  sample: RegisterSample | null;
+  sample_id: number | null;
+  hdb_only: boolean;
+  /** ④ LDB 편입 체크를 둘 수 있는 줄 (원본이 아니고 IHB 키가 있음) */
+  ldb_able: boolean;
   keys: RegisterPreviewKey[];
 }
 
+export interface RegisterCounts {
+  total: number;
+  register: number;
+  registered: number;
+  out: number;
+  origin: number;
+  white: number;
+  existing_sample: number;
+  unavailable: number;
+  excepted: number;
+  conflict: number;
+}
+
 export interface RegisterPreview {
+  category_id: number;
+  category: string;
+  family: string;
+  diagname: string;
+  diagname_id: number | null;
+  /** 원본이 아닌 줄에 HSB 키가 있으면 true — 등록 사유 필수 여부는 이 값만 따른다 */
+  reason_required: boolean;
+  score: number | null;
+  score_policy: ScorePolicy | null;
+  counts: RegisterCounts;
   rows: RegisterPreviewRow[];
+}
+
+export interface NodeRef {
+  file: number;
+  node: number;
 }
 
 export interface RegisterRequest {
@@ -168,7 +229,7 @@ export interface RegisterRequest {
   category_id: number;
   family: string;
   reason?: string;
-  ldb_nodes: number[];
+  ldb_nodes: NodeRef[];
 }
 
 /* ──── 진단명 예외 (BE except_diag · schemas.DiagOp) ──── */

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { errorText } from "../../utils/format";
 import { getRegisterOptions, previewRegister, startRegister, stopOperation } from "../services/toolsService";
-import type { JobDetail, OperationRow, RegisterPreviewRow, SignatureCategory } from "../types";
+import type { JobDetail, NodeRef, OperationRow, RegisterKeyState, RegisterPreview, RegisterPreviewRow, SignatureCategory } from "../types";
 import { KIND_LABEL, type PickedNode } from "../utils/tree";
 import { RegStateBadge, StepCell } from "./Marks";
 import { NodeName, OpStatus, boundOp, opRefs, otherRunning, startLabel } from "./opShared";
@@ -22,8 +22,8 @@ function skipText(r: RegisterPreviewRow): string | null {
   return "예외된 키 — 뺍니다";
 }
 
-/** ④ 클러스터(LDB) 를 고를 수 있는 줄 — 등록할 IHB 가 있는 줄 */
-const ldbAble = (r: RegisterPreviewRow) => !r.skip && r.keys.some((k) => k.kind === "ihb" && k.state === "register");
+/** ④ 클러스터(LDB) 를 고를 수 있는 줄 — BE 가 준 ldb_able (노드째 빼는 줄은 빼고) */
+const ldbAble = (r: RegisterPreviewRow) => r.ldb_able && !r.skip;
 
 /**
  * 등록 창 (photon-tool 등록 창) — 진단명 하나(카테고리 + 패밀리)로 고른 키를 등록.
@@ -51,7 +51,8 @@ export function RegisterDialog({
   const [categoryId, setCategoryId] = useState<number | null>(op?.category_id ?? null);
   const [family, setFamily] = useState(op?.family ?? "");
   const [reason, setReason] = useState(op?.reason ?? "");
-  const [preview, setPreview] = useState<RegisterPreviewRow[] | null>(null);
+  const [previewData, setPreviewData] = useState<RegisterPreview | null>(null);
+  const preview = previewData?.rows ?? null;
   const [previewing, setPreviewing] = useState(false);
   const [ldb, setLdb] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -77,7 +78,7 @@ export function RegisterDialog({
   useEffect(() => {
     const keys = JSON.parse(refsKey) as typeof refs;
     if (op || categoryId == null || !fam || !keys.length) {
-      setPreview(null);
+      setPreviewData(null);
       return;
     }
     const my = ++seq.current;
@@ -86,7 +87,7 @@ export function RegisterDialog({
       previewRegister(job.job_id, keys, categoryId, fam)
         .then((p) => {
           if (my !== seq.current) return;
-          setPreview(p.rows);
+          setPreviewData(p);
           setError(null);
         })
         .catch((e) => {
@@ -104,7 +105,8 @@ export function RegisterDialog({
   const blocked = otherRunning(job, "register");
   const previewById = new Map((preview ?? []).map((r) => [rowId(r), r]));
   const toRegister = (preview ?? []).filter((r) => !skipText(r));
-  const needReason = (preview ?? []).some((r) => !r.skip && r.keys.some((k) => k.kind === "hsb" && k.state === "register"));
+  // 사유 필수 여부는 BE 판정(reason_required)만 따른다 — HSB 가 기등록이어도 필수 (photon-tool)
+  const needReason = !!previewData?.reason_required;
   const ldbRows = (preview ?? []).filter(ldbAble);
   const allLdb = ldbRows.length > 0 && ldbRows.every((r) => ldb.has(rowId(r)));
   const locked = !!op; // 첫 시작 뒤에는 진단명 · LDB 를 바꾸지 않는다
@@ -115,8 +117,8 @@ export function RegisterDialog({
     : categoryId != null && fam.length > 0 && !previewing && toRegister.length > 0 && (!needReason || reason.trim().length > 0);
   const canStart = !busy && !running && !finished && !blocked && optErrors.length === 0 && ready;
 
-  // TODO(Task 5): ldb_nodes 는 plan 에 int[] 로만 있다 — 지금은 노드 id. 파일이 여럿이면 노드 id 가 겹치므로 BE 가 정한 꼴로 맞춘다
-  const ldbNodes = (rows: { file: number; node: number }[]) => [...new Set(rows.filter((r) => ldb.has(rowId(r))).map((r) => r.node))];
+  // ④ LDB 편입 줄 — {file, node} 쌍 (노드 id 는 파일마다 1부터라 쌍으로 보낸다)
+  const ldbNodes = (rows: NodeRef[]): NodeRef[] => rows.filter((r) => ldb.has(rowId(r))).map((r) => ({ file: r.file, node: r.node }));
 
   const start = async () => {
     setBusy(true);
@@ -128,7 +130,7 @@ export function RegisterDialog({
           category_id: op.category_id ?? categoryId ?? 0,
           family: op.family ?? fam,
           reason,
-          ldb_nodes: op.ldb_nodes ?? ldbNodes(op.rows),
+          ldb_nodes: op.ldb_nodes ?? op.rows.filter((r) => r.ldb).map((r) => ({ file: r.file, node: r.node })),
         });
       } else {
         await startRegister(job.job_id, { keys: refs, category_id: categoryId as number, family: fam, reason, ldb_nodes: ldbNodes(preview ?? []) });
@@ -169,6 +171,12 @@ export function RegisterDialog({
     return <RegStateBadge state={reg ? "register" : (r.keys[0]?.state ?? "registered")} />;
   };
 
+  const opBadge = (r: OperationRow) => {
+    const states = Object.values(r.states ?? {}) as RegisterKeyState[];
+    if (!states.length) return null;
+    return <RegStateBadge state={states.includes("register") ? "register" : states[0]} />;
+  };
+
   const opRow = (r: OperationRow) => {
     const p = previewById.get(rowId(r));
     const keyKinds = p ? kinds(p) : kinds({ keys: r.keys.map((id) => ({ kind: job.files.find((f) => f.seq === r.file)?.nodes.find((n) => n.id === r.node)?.keys.find((k) => k.key_id === id)?.kind ?? "" })) });
@@ -178,7 +186,7 @@ export function RegisterDialog({
           <NodeName job={job} file={r.file} node={r.node} label={r.label} />
         </td>
         <td style={td}>{keyKinds}</td>
-        <td style={td}>{badge(p)}</td>
+        <td style={td}>{p ? badge(p) : opBadge(r)}</td>
         <StepCell step={r.steps.sample} />
         <StepCell step={r.steps.storage} />
         <StepCell step={r.steps.signature} />
@@ -282,7 +290,20 @@ export function RegisterDialog({
         <input type="checkbox" checked={allLdb} disabled={locked || ldbRows.length === 0} onChange={toggleAll} />
         LDB 편입 전부(IHB 가 있는 줄)
       </label>
+      {!op && previewData && (
+        <div style={{ fontSize: theme.fontSize.sm, color: theme.colors.textMuted, margin: "4px 0 8px" }}>
+          진단명 {previewData.diagname}
+          {previewData.diagname_id == null ? " (새로 만듦)" : ""} · 등록할 것 {previewData.counts.register} · 기등록 {previewData.counts.registered} · 진단명 충돌 {previewData.counts.conflict} · 예외됨{" "}
+          {previewData.counts.excepted}
+          {previewData.score != null ? ` · score ${previewData.score}` : ""}
+        </div>
+      )}
       <OpStatus op={op} name="등록" />
+      {op?.cluster_pending && (
+        <div style={{ fontSize: theme.fontSize.sm, color: op.cluster_stalled ? theme.colors.danger : theme.colors.textMuted, margin: "4px 0" }}>
+          {op.cluster_stalled ? "sigext 가 큐를 가져가지 않습니다 (120초 동안 변화 없음)" : "④ 클러스터 편입을 기다리는 줄이 있습니다 — 창을 열어 두면 상태를 계속 봅니다"}
+        </div>
+      )}
       <ErrorLine>{blocked || error}</ErrorLine>
       <div style={{ overflowX: "auto" }}>
         <table style={table}>

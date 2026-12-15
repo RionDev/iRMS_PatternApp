@@ -30,8 +30,8 @@ describe('toolsService', () => {
     const keys = [{ file: 2, node: 3, key_id: 4, hash: 'ff', size: 9 } as never];
     await previewRegister('j1', keys, 117, ' Agent ');
     expect(post).toHaveBeenLastCalledWith('/api/pattern/jobs/j1/register/preview', { keys: [{ file: 2, node: 3, key_id: 4 }], category_id: 117, family: 'Agent' });
-    await startRegister('j1', { keys, category_id: 117, family: 'Agent', reason: '', ldb_nodes: [3] });
-    expect(post).toHaveBeenLastCalledWith('/api/pattern/jobs/j1/register', { keys: [{ file: 2, node: 3, key_id: 4 }], category_id: 117, family: 'Agent', ldb_nodes: [3] });
+    await startRegister('j1', { keys, category_id: 117, family: 'Agent', reason: '', ldb_nodes: [{ file: 2, node: 3 }] });
+    expect(post).toHaveBeenLastCalledWith('/api/pattern/jobs/j1/register', { keys: [{ file: 2, node: 3, key_id: 4 }], category_id: 117, family: 'Agent', ldb_nodes: [{ file: 2, node: 3 }] });
     await stopOperation('j1', 'register');
     expect(post).toHaveBeenLastCalledWith('/api/pattern/jobs/j1/register/stop');
   });

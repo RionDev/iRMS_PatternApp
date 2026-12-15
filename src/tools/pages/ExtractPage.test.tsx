@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@common/stores/authStore';
 import { perms } from '../../stats/test/mocks';
-import { exceptOp, jobFixture } from '../test/fixtures';
+import { exceptOp, jobFixture, registerOp, registerOptions, registerPreview } from '../test/fixtures';
 import type { JobDetail } from '../types';
 
 const svc = vi.hoisted(() => ({
@@ -177,15 +177,9 @@ describe('ExtractPage', () => {
     expect(svc.startExcept.mock.calls[0]).toEqual(['j1', [{ file: 1, node: 1, key_id: 2 }, { file: 1, node: 2, key_id: 1 }], '오탐']);
   });
 
-  it('register dialog — preview, HSB needs reason, sends KeyRefs + ldb nodes', async () => {
-    svc.getRegisterOptions.mockResolvedValue({ categories: [{ id: 117, name: 'Backdoor' }, { id: 119, name: 'Trojan' }] });
-    svc.previewRegister.mockResolvedValue({
-      rows: [
-        { file: 1, node: 1, label: 'setup.exe', format: 'SFX', keys: [{ key_id: 1, kind: 'hsb', state: 'register' }] },
-        { file: 1, node: 2, label: 'payload.dll', format: 'PE32', keys: [{ key_id: 2, kind: 'ihb', state: 'register' }] },
-        { file: 2, node: 1, label: 'notepad.exe', format: 'PE64', keys: [{ key_id: 1, kind: 'hdb', state: 'conflict', diagname: 'Trojan/Generic.88.H' }] },
-      ],
-    });
+  it('register dialog — real preview shape, reason_required, ldb_nodes as {file,node}', async () => {
+    svc.getRegisterOptions.mockResolvedValue(registerOptions());
+    svc.previewRegister.mockResolvedValue(registerPreview(true));
     svc.startRegister.mockResolvedValue({ type: 'register', state: 'running', actor: 'Dev Member', started_at: '', rows: [] });
     renderAt();
     await screen.findByText('notepad.exe');
@@ -194,13 +188,14 @@ describe('ExtractPage', () => {
     pick('notepad.exe HDB 고르기');
     fireEvent.click(screen.getByRole('button', { name: '등록… (3)' }));
     const dlg = await screen.findByRole('dialog', { name: '등록 — 진단명 하나로 고른 키 3개' });
-    await within(dlg).findByRole('option', { name: 'Trojan' });
-    fireEvent.change(within(dlg).getByLabelText('카테고리 *'), { target: { value: '119' } });
+    await within(dlg).findByRole('option', { name: 'UiTestTrojan' });
+    fireEvent.change(within(dlg).getByLabelText('카테고리 *'), { target: { value: '80000001' } });
     fireEvent.change(within(dlg).getByLabelText('패밀리 *'), { target: { value: 'UiTestAgent' } });
     expect(await within(dlg).findByText(/이미 다른 진단명\(Trojan\/Generic\.88\.H\)으로 등록/)).toBeInTheDocument();
-    expect(svc.previewRegister).toHaveBeenLastCalledWith('j1', [{ file: 1, node: 1, key_id: 1 }, { file: 1, node: 2, key_id: 2 }, { file: 2, node: 1, key_id: 1 }], 119, 'UiTestAgent');
+    expect(within(dlg).getByText('원본')).toBeInTheDocument();
+    expect(svc.previewRegister).toHaveBeenLastCalledWith('j1', [{ file: 1, node: 1, key_id: 1 }, { file: 1, node: 2, key_id: 2 }, { file: 2, node: 1, key_id: 1 }], 80000001, 'UiTestAgent');
     const start = within(dlg).getByRole('button', { name: '시작' });
-    expect(start).toBeDisabled(); // HSB 가 있으니 사유 필수
+    expect(start).toBeDisabled(); // reason_required
     fireEvent.click(within(dlg).getByRole('checkbox', { name: 'LDB 편입 전부(IHB 가 있는 줄)' }));
     fireEvent.change(within(dlg).getByLabelText('등록 사유'), { target: { value: 'UiTest 등록' } });
     expect(start).toBeEnabled();
@@ -208,18 +203,49 @@ describe('ExtractPage', () => {
     await waitFor(() => expect(svc.startRegister).toHaveBeenCalled());
     expect(svc.startRegister.mock.calls[0]).toEqual([
       'j1',
-      { keys: [{ file: 1, node: 1, key_id: 1 }, { file: 1, node: 2, key_id: 2 }, { file: 2, node: 1, key_id: 1 }], category_id: 119, family: 'UiTestAgent', reason: 'UiTest 등록', ldb_nodes: [2] },
+      { keys: [{ file: 1, node: 1, key_id: 1 }, { file: 1, node: 2, key_id: 2 }, { file: 2, node: 1, key_id: 1 }], category_id: 80000001, family: 'UiTestAgent', reason: 'UiTest 등록', ldb_nodes: [{ file: 1, node: 2 }] },
     ]);
   });
 
+  it('register — reason follows reason_required only (HSB in picks but BE says false)', async () => {
+    svc.getRegisterOptions.mockResolvedValue(registerOptions());
+    svc.previewRegister.mockResolvedValue(registerPreview(false));
+    renderAt();
+    await screen.findByText('notepad.exe');
+    pick('setup.exe HSB 고르기');
+    pick('payload.dll IHB 고르기');
+    fireEvent.click(screen.getByRole('button', { name: '등록… (2)' }));
+    const dlg = await screen.findByRole('dialog');
+    await within(dlg).findByRole('option', { name: 'UiTestTrojan' });
+    fireEvent.change(within(dlg).getByLabelText('카테고리 *'), { target: { value: '80000001' } });
+    fireEvent.change(within(dlg).getByLabelText('패밀리 *'), { target: { value: 'UiTestAgent' } });
+    await within(dlg).findByText(/진단명 UiTestTrojan\/UiTestAgent/);
+    expect(within(dlg).getByRole('button', { name: '시작' })).toBeEnabled();
+  });
+
+  it('register running op — steps from operation, stop calls register/stop', async () => {
+    svc.getRegisterOptions.mockResolvedValue(registerOptions());
+    svc.getJob.mockResolvedValue(jobFixture({ operation: registerOp('running') }));
+    renderAt();
+    await screen.findByText('notepad.exe');
+    fireEvent.click(screen.getByRole('button', { name: /^등록…/ }));
+    const dlg = await screen.findByRole('dialog', { name: '등록 — UiTestTrojan/UiTestAgent 키 2개' });
+    expect(within(dlg).getByText('✓ 신규 90000070')).toBeInTheDocument();
+    expect(within(dlg).getByText('● 1/2')).toBeInTheDocument();
+    expect(within(dlg).getByText(/클러스터 편입을 기다리는 줄/)).toBeInTheDocument();
+    expect(within(dlg).getByRole('button', { name: '시작' })).toBeDisabled();
+    fireEvent.click(within(dlg).getByRole('button', { name: '중지' }));
+    await waitFor(() => expect(svc.stopOperation).toHaveBeenCalledWith('j1', 'register'));
+  });
+
   it('register options error blocks start', async () => {
-    svc.getRegisterOptions.mockResolvedValue({ categories: [], errors: ['score 정책 없음'] });
+    svc.getRegisterOptions.mockResolvedValue({ categories: [], errors: ['score 정책 없음 — policy_daemon NpSigExt 행에 SIG_SCORE_* 키가 없습니다.'], score_policy: null });
     renderAt();
     await screen.findByText('notepad.exe');
     pick('notepad.exe HDB 고르기');
     fireEvent.click(screen.getByRole('button', { name: '등록… (1)' }));
     const dlg = await screen.findByRole('dialog');
-    expect(await within(dlg).findByText('score 정책 없음')).toBeInTheDocument();
+    expect(await within(dlg).findByText(/score 정책 없음/)).toBeInTheDocument();
     expect(within(dlg).getByRole('button', { name: '시작' })).toBeDisabled();
   });
 });
