@@ -10,13 +10,14 @@ import { TableEmptyState } from "@common/components/TableEmptyState";
 import { useFeatures } from "@common/hooks/useFeatures";
 import { usePagedNav } from "@common/hooks/usePagedNav";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { KindTabs } from "../components/KindTabs";
 import { Mono, Muted, Tag, YesNo } from "../components/Marks";
 import { PagedTable } from "../components/PagedTable";
 import { PageShell } from "../components/PageShell";
 import { SignatureDetail } from "../components/SignatureDetail";
 import { PATTERN_APP, PatternFeature } from "../features";
+import { usePatternNavItems } from "../navigation";
 import { getSummary, listSignatures } from "../services/patternService";
 import type { Kind, SignatureFilters, SignatureRow, SignatureSummary } from "../types/pattern";
 import { HAS_DEPLOY, HAS_SECTION, KIND_LABEL, SECTIONS, errorText, filtersFor, fmtDate, fmtNum, isKind } from "../utils/format";
@@ -242,6 +243,10 @@ function SearchContent() {
 
 export function SearchPage() {
   const { can, loaded } = useFeatures(PATTERN_APP);
+  const navItems = usePatternNavItems();
+  // 첫 화면 — 패턴 보기 권한이 없으면 볼 수 있는 첫 메뉴로 (tool 앱 Home 과 같은 방식)
+  const first = navItems.find((i): i is { label: string; to: string } => "to" in i);
+  if (loaded && !can(PatternFeature.VIEW) && first && first.to !== "/") return <Navigate to={first.to} replace />;
   return (
     <PageShell title="패턴 검색" guide={SEARCH_GUIDE}>
       {loaded && (can(PatternFeature.VIEW) ? <SearchContent /> : <AppCenterMessage>패턴을 볼 권한이 없습니다</AppCenterMessage>)}
