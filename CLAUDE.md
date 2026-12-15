@@ -9,7 +9,8 @@
 - 거르기: 예외 여부(전 종류), 배포 여부(HDB · IHB · MDB), 영역(MDB), 등록일 · 마지막 관측일 기준 최근 N일
 - 상세: 패턴 칸 · 근거 샘플(LDB 는 대표 샘플 + 서브시그) · 예외 이력, "진단명 복사" · "샘플 MD5 복사"(근거 샘플 있을 때)
 - 통계 `/stats/*` (`stats/`, stats 기능): `등록` /stats/register · `패밀리` /stats/family · `근거 샘플` /stats/sample · `배포 · 예외` /stats/deploy, `/stats` → register(쿼리 유지). API 는 BE `/api/pattern/stats/*`(scheduler 가 채운 irms-db `stats_pattern_*`)
-- 250 데몬 정책 화면("데몬 관리")은 이 앱에 두지 않는다 — 샘플 앱 `/sample/daemons`. 메뉴는 `패턴 검색` + `통계` 그룹(stats 기능 있을 때만, `navigation.tsx`)
+- 예외 · 등록 `/tools/*` (`tools/`, except 또는 register 기능): `키 추출` /tools/extract(파일 올리기 → phtracy 키 추출 → 결과 표에서 키를 골라 예외 창 · 등록 창), `진단명 예외` /tools/diag(except 만). API 는 BE `/api/pattern/jobs*` · `/api/pattern/register/*`
+- 250 데몬 정책 화면("데몬 관리")은 이 앱에 두지 않는다 — 샘플 앱 `/sample/daemons`. 메뉴는 `패턴 검색` + `예외 · 등록` 그룹(except 또는 register) + `통계` 그룹(stats 기능 있을 때만, `navigation.tsx`)
 
 ## 고유 규칙
 
@@ -33,10 +34,20 @@
 - 통계 화면은 echarts 가 커서 lazy(`stats/pages/lazy.ts`) — stats 기능이 있으면 다른 화면에서 미리 받아 둔다
 - 테스트: `npx vitest run src` (jsdom, `src/stats/test/setup.ts`)
 
+## 예외 · 등록 (`src/tools/`)
+
+- 서버에는 해시를 보내지 않는다. 키는 언제나 `KeyRef{file, node, key_id}`(`services/toolsService` `toRefs` 가 다른 칸을 버린다)
+- 올리기는 multipart `files[]` + `root`, axios `onUploadProgress` 로 진행 막대, 기본 10초 한도는 끈다(`timeout: 0`)
+- 작업은 URL `?job=<id>` 가 정본. "내 작업" 고르기(`GET /jobs`)로 24시간 안의 작업을 이어 연다
+- `hooks/useJob`: 추출이나 예외 · 등록(`operation.state=running`)이 도는 동안만 1초마다 `GET /jobs/{id}`. 앞 요청이 끝난 뒤 다음을 걸고(겹치지 않음), 작업이 바뀌면 늦은 응답은 버린다
+- 예외 창 · 등록 창은 모달, 단계 칸(✓ · ● · ! · ✕ · —, 툴팁 = tip) · [중지][닫기][시작]. 멈췄거나 중단된 작업이 있으면 그 줄을 보여 주고 "이어서 시작"(같은 키 묶음). 끝까지 반영한 줄의 키는 고르기에서 빠진다. 처리자는 로그인 이름 표시만
+- 등록 창: 카테고리 · 패밀리를 정하면 미리보기(등록할 것 · 기등록 · 진단명 충돌 · 예외됨), 등록할 HSB 가 있으면 등록 사유 필수, IHB 줄은 ④ LDB 편입 체크
+- 테스트는 서비스를 `vi.mock` 으로 바꿔 권한별 버튼 · KeyRef 만 보냄 · 진행 · 중지/이어서를 본다(`tools/pages/ExtractPage.test.tsx`)
+
 ## 앱·기능 권한 (필수)
 
 - 페이지 진입은 `useAppAccess("/pattern")`, **API 를 부르는 메뉴·버튼은 모두 `useFeatures("/pattern").can(<기능 키>)` 로 숨긴다**
-- 기능 키는 `src/features.ts` — BE `src/features.py` 와 같은 값. `view`(패턴 보기, Member~), `stats`(패턴 통계, 통계 메뉴), `export_csv`(CSV 내보내기, 카드 CSV 버튼). view 가 없으면 "패턴을 볼 권한이 없습니다"
+- 기능 키는 `src/features.ts` — BE `src/features.py` 와 같은 값. `view`(패턴 보기, Member~), `stats`(패턴 통계, 통계 메뉴), `export_csv`(CSV 내보내기, 카드 CSV 버튼), `except`(패턴 예외 — 예외 버튼 · 진단명 예외 메뉴), `register`(패턴 등록 — 등록 버튼). 키 추출 화면은 except 또는 register. view 가 없으면 "패턴을 볼 권한이 없습니다"
 - 역할(`user.role === ...`)로 직접 분기하지 않는다 — 직위·팀 제한은 관리자가 admin 앱 → 앱 상세 → 기능 권한에서 정한다
 - 새 기능이면 BE 에 먼저 추가한다
 - FE 는 숨기기만 한다. 실제 차단은 BE `feature_dependency` 가 JWT·API 키 모두 같은 규칙으로 한다 (403). 상세: `common/docs/auth.md` "useFeatures"
@@ -44,4 +55,5 @@
 ## 사용 안내
 
 - `pattern/search`: 종류 탭 · 검색(진단명 형식 예) · 거르기 · 표 · 상세(첫 줄). 화면에 기능을 더하면 안내 단계도 같이 고친다
+- `pattern/tools-extract`: 파일 올리기 · 내 작업 · 진행 · 거르기 · 결과 표 · 예외 · 등록 (`tools/utils/guide.ts`)
 - `pattern/stats-register` · `pattern/stats-family` · `pattern/stats-sample` · `pattern/stats-deploy`: 공통 앞 단계(메뉴 · 보기 · 종류 · 요약, `stats/utils/guide.ts`) + 화면 카드 + CSV

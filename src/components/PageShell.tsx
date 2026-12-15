@@ -23,7 +23,12 @@ export function PageShell({ title, guide, children }: { title: string; guide?: G
   // 통계 화면의 보기 · 종류만 메뉴에 붙인다 (검색 화면의 kind 는 탭이라 붙이지 않는다)
   const onStats = pathname.startsWith("/stats");
   const kindParam = params.get("kind");
-  const items = navItems({ canStats, view: parseView(params.get("view")), kind: onStats && isKind(kindParam) ? kindParam : null });
+  const items = navItems({
+    canStats,
+    canExcept: can(PatternFeature.EXCEPT),
+    canRegister: can(PatternFeature.REGISTER),
+    view: parseView(params.get("view")), kind: onStats && isKind(kindParam) ? kindParam : null,
+  });
   return (
     <AppLayout title={title} appName="패턴" sidebarItems={items} version={__APP_VERSION__} contentMaxWidth="none" guide={guide}>
       <div style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>{children}</div>

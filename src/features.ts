@@ -12,4 +12,8 @@ export const PatternFeature = {
   STATS: "stats",
   /** CSV 내보내기 — 통계 카드 CSV · 패턴 검색 결과 CSV */
   EXPORT_CSV: "export_csv",
+  /** 키 예외 · 진단명 예외 (키 추출 화면은 except 또는 register 중 하나라도 있으면) */
+  EXCEPT: "except",
+  /** 수동 등록(+클러스터 편입) */
+  REGISTER: "register",
 } as const;

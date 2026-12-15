@@ -7,6 +7,8 @@ import { useAuthStore } from '@common/stores/authStore';
 import { PageShell } from './components/PageShell';
 import { SearchPage } from './pages/SearchPage';
 import { DeployPage, FamilyPage, RegisterPage, SamplePage } from './stats/pages/lazy';
+import { DiagPage } from './tools/pages/DiagPage';
+import { ExtractPage } from './tools/pages/ExtractPage';
 
 function RequireAuth({ children }: { children: React.ReactElement }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -46,6 +48,9 @@ export function App() {
       <Route path="/login" element={<LoginPage signupUrl="/pattern/signup" defaultRedirect="/pattern/" />} />
       <Route path="/signup" element={<SignupPage loginUrl="/pattern/login" />} />
       <Route path="/" element={<RequireAuth><SearchPage /></RequireAuth>} />
+      <Route path="/tools" element={<Navigate to="/tools/extract" replace />} />
+      <Route path="/tools/extract" element={<RequireAuth><ExtractPage /></RequireAuth>} />
+      <Route path="/tools/diag" element={<RequireAuth><DiagPage /></RequireAuth>} />
       <Route path="/stats" element={<ToRegister />} />
       <Route path="/stats/register" element={<StatsGuard title="등록"><RegisterPage /></StatsGuard>} />
       <Route path="/stats/family" element={<StatsGuard title="패밀리"><FamilyPage /></StatsGuard>} />
