@@ -170,3 +170,75 @@ export interface RegisterRequest {
   reason?: string;
   ldb_nodes: number[];
 }
+
+/* ──── 진단명 예외 (BE except_diag · schemas.DiagOp) ──── */
+
+export type DiagKind = "hsb" | "hdb" | "mdb" | "ihb" | "ldb";
+/** todo 만 체크할 수 있다 (photon-tool 과 같음) */
+export type DiagState = "todo" | "excepted" | "absent" | "invalid";
+
+export interface DiagChild {
+  diagname: string;
+  /** invalid 줄만 null */
+  kind: DiagKind | null;
+  state: DiagState;
+  signature_id: number | null;
+  sample_id: number | null;
+}
+
+export interface DiagRow extends DiagChild {
+  /** 입력 줄 번호(1부터, 빈 줄도 셈) */
+  line: number;
+  /** host_all 일 때 찾은 줄만 배열, 그 밖에는 null */
+  children: DiagChild[] | null;
+}
+
+export interface DiagCounts {
+  lines: number;
+  names: number;
+  invalid: number;
+  dup: number;
+  found: number;
+  absent: number;
+}
+
+export interface DiagStep {
+  state: StepRun;
+  detail: string;
+  tip?: string;
+}
+
+export interface DiagOpRow {
+  diagname: string;
+  kind: DiagKind;
+  signature_id: number;
+  parent: boolean;
+  step: DiagStep;
+}
+
+export interface DiagOperation {
+  type: "diag_except";
+  state: OperationState;
+  actor: string;
+  reason?: string;
+  started_at: string;
+  finished_at?: string | null;
+  stopping?: boolean | null;
+  error?: string | null;
+  rows: DiagOpRow[];
+}
+
+export interface DiagOp {
+  op_id: string;
+  created_at: string;
+  host_all: boolean;
+  counts: DiagCounts;
+  rows: DiagRow[];
+  operation: DiagOperation | null;
+}
+
+/** 예외에 보내는 시그니처 — 종류와 id 뿐 */
+export interface SignatureRef {
+  kind: DiagKind;
+  id: number;
+}

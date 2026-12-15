@@ -1,5 +1,6 @@
 import apiClient from "@common/services/apiClient";
 import type {
+  DiagOp,
   JobDetail,
   JobSummary,
   KeyLookupItem,
@@ -9,6 +10,7 @@ import type {
   RegisterOptions,
   RegisterPreview,
   RegisterRequest,
+  SignatureRef,
 } from "../types";
 
 const BASE = "/api/pattern";
@@ -81,4 +83,25 @@ export async function startRegister(jobId: string, req: RegisterRequest): Promis
   const reason = req.reason?.trim();
   if (reason) body.reason = reason;
   return (await apiClient.post<Operation>(`${BASE}/jobs/${jobId}/register`, body)).data;
+}
+
+/* ──── 진단명 예외 ──── */
+
+/** 진단명 줄을 찾는다 (읽기만) — 결과는 서버가 op 로 보관한다 */
+export async function lookupDiag(lines: string[], hostAll: boolean): Promise<DiagOp> {
+  return (await apiClient.post<DiagOp>(`${BASE}/diag/lookup`, { lines, host_all: hostAll })).data;
+}
+
+/** 서버에는 op_id · {kind,id} · 사유만 보낸다 (이름 · 해시는 보내지 않는다) */
+export async function startDiagExcept(opId: string, refs: readonly SignatureRef[], reason: string): Promise<DiagOp> {
+  const signature_refs = refs.map(({ kind, id }) => ({ kind, id }));
+  return (await apiClient.post<DiagOp>(`${BASE}/diag/except`, { op_id: opId, signature_refs, reason: reason.trim() })).data;
+}
+
+export async function getDiagOp(opId: string): Promise<DiagOp> {
+  return (await apiClient.get<DiagOp>(`${BASE}/diag/except/${opId}`)).data;
+}
+
+export async function stopDiagExcept(opId: string): Promise<DiagOp> {
+  return (await apiClient.post<DiagOp>(`${BASE}/diag/except/${opId}/stop`)).data;
 }

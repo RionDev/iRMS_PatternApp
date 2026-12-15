@@ -6,7 +6,7 @@ const get = vi.fn();
 const del = vi.fn();
 vi.mock('@common/services/apiClient', () => ({ default: { post: (...a: unknown[]) => post(...a), get: (...a: unknown[]) => get(...a), delete: (...a: unknown[]) => del(...a) } }));
 
-import { createJob, previewRegister, startExcept, startRegister, stopOperation, toRefs } from './toolsService';
+import { createJob, getDiagOp, lookupDiag, previewRegister, startDiagExcept, stopDiagExcept, startExcept, startRegister, stopOperation, toRefs } from './toolsService';
 
 describe('toolsService', () => {
   beforeEach(() => {
@@ -53,5 +53,29 @@ describe('toolsService', () => {
     expect((body as FormData).get('root')).toBe('true');
     expect(cfg.timeout).toBe(0);
     expect(seen).toEqual([50, 200]);
+  });
+});
+
+describe('diag service', () => {
+  beforeEach(() => {
+    post.mockReset().mockResolvedValue({ data: {} });
+    get.mockReset().mockResolvedValue({ data: {} });
+  });
+
+  it('lookup sends lines and host_all', async () => {
+    await lookupDiag(['A/B.1.H', ''], true);
+    expect(post).toHaveBeenCalledWith('/api/pattern/diag/lookup', { lines: ['A/B.1.H', ''], host_all: true });
+  });
+
+  it('except sends op_id + {kind,id} refs + trimmed reason only', async () => {
+    await startDiagExcept('op1', [{ kind: 'hdb', id: 7, diagname: 'X/Y.1.H', hash: 'ff' } as never], ' 오탐 ');
+    expect(post).toHaveBeenCalledWith('/api/pattern/diag/except', { op_id: 'op1', signature_refs: [{ kind: 'hdb', id: 7 }], reason: '오탐' });
+  });
+
+  it('get and stop use the op id path', async () => {
+    await getDiagOp('op1');
+    expect(get).toHaveBeenCalledWith('/api/pattern/diag/except/op1');
+    await stopDiagExcept('op1');
+    expect(post).toHaveBeenCalledWith('/api/pattern/diag/except/op1/stop');
   });
 });

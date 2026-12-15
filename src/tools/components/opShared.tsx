@@ -34,7 +34,10 @@ export function otherRunning(job: JobDetail | null, type: OperationType): string
   return null;
 }
 
-export function OpStatus({ op, name }: { op: Operation | null; name: string }) {
+/** 예외 · 등록 · 진단명 예외 진행이 모두 쓰는 최소 칸 */
+export type OpLike = Pick<Operation, "state" | "actor"> & { stopping?: boolean | null; error?: string | null };
+
+export function OpStatus({ op, name }: { op: OpLike | null; name: string }) {
   const { theme } = useThemeStore();
   if (!op) return null;
   const c = theme.colors;
@@ -60,6 +63,6 @@ export function OpStatus({ op, name }: { op: Operation | null; name: string }) {
   );
 }
 
-export function startLabel(op: Operation | null): string {
+export function startLabel(op: Pick<Operation, "state"> | null): string {
   return op && (op.state === "stopped" || op.state === "interrupted") ? "이어서 시작" : "시작";
 }
