@@ -8,8 +8,8 @@
 - 검색어는 진단명(`카테고리/패밀리.변종.종류글자`, 단어 하나면 패밀리 포함 · 카테고리 일치) 또는 해시 전체값. 해석은 BE 가 한다
 - 거르기: 예외 여부(전 종류), 배포 여부(HDB · IHB · MDB), 영역(MDB), 등록일 · 마지막 관측일 기준 최근 N일
 - 상세: 패턴 칸 · 근거 샘플(LDB 는 대표 샘플 + 서브시그) · 예외 이력, "진단명 복사" · "샘플 MD5 복사"(근거 샘플 있을 때)
-- 예외 키 같이 보이기: 목록 · CSV 는 늘 `with_except_keys=true` 로 부른다. IHB · MDB 탭에서 해시로 찾으면 예외 키 표(exception_ihb · exception_mdb)도 같이 와서 맨 앞 "구분" 칸(패턴 · 예외 키)에 보인다. 같은 키(IHB 해시+함수 개수, MDB 해시+크기+영역)는 한 줄 "예외 키" — 진단명 · 마지막 관측 · 점수 · 예외 · 배포는 패턴 값, 등록일 · 관측 수는 예외 키 값. 예외 키만이면 패턴 칸 "-". 예외 · 배포 · 기간 거르기는 예외 키 든 줄에 안 걸리고 영역은 걸린다(BE). 상세는 `components/ExceptKeyDetail`(위 "예외 키 표 정보", 아래 패턴 상세 `SignatureDetail part`). 데몬이 예외 키로 무엇을 하는지는 화면에 적지 않는다
-- HDB · HSB · LDB 탭 · 진단명 검색 · 기본 목록은 예전 그대로(패턴만)
+- 예외 키 같이 보이기: 목록 · CSV 는 늘 `with_except_keys=true` 로 부른다. IHB · MDB 탭에서 해시(16자 hex)로 찾을 때만(`utils/format` `isKeyedSearch`) 예외 키 표(exception_ihb · exception_mdb)도 같이 와서 맨 앞 "구분" 칸(패턴 · 예외 키)에 보인다. CSV 도 같은 칸 · 같은 값(등록일 · 관측 수는 예외 키 값), 끝에 패턴 등록일 · 패턴 관측 수. 같은 키(IHB 해시+함수 개수, MDB 해시+크기+영역)는 한 줄 "예외 키" — 진단명 · 마지막 관측 · 점수 · 예외 · 배포는 패턴 값, 등록일 · 관측 수는 예외 키 값. 예외 키만이면 패턴 칸 "-". 예외 · 배포 · 기간 거르기는 예외 키 든 줄에 안 걸리고 영역은 걸린다(BE). 상세는 `components/ExceptKeyDetail`(위 "예외 키 표 정보", 아래 패턴 상세 `SignatureDetail part`). 데몬이 예외 키로 무엇을 하는지는 화면에 적지 않는다
+- HDB · HSB · LDB 탭 · 진단명 검색 · 기본 목록은 예전 그대로(패턴만, 구분 칸 없음)
 - 통계 `/stats/*` (`stats/`, stats 기능): `등록` /stats/register · `패밀리` /stats/family · `근거 샘플` /stats/sample · `배포 · 예외` /stats/deploy, `/stats` → register(쿼리 유지). API 는 BE `/api/pattern/stats/*`(scheduler 가 채운 irms-db `stats_pattern_*`)
 - 예외 · 등록 `/tools/*` (`tools/`, except 또는 register 기능): 사이드 메뉴 `예외 · 등록` 그룹.
   - `키 추출` /tools/extract: 파일 올리기 → phtracy 키 추출 → 결과 표에서 키를 골라 예외 창(except) · 등록 창(register). 작업은 만든 사람만 보고 24시간 뒤 지워진다

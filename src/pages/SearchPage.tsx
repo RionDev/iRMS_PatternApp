@@ -23,7 +23,7 @@ import { exportSignaturesCsv, getSummary, listSignatures } from "../services/pat
 import type { Kind, SearchRow, SignatureFilters, SignatureSummary } from "../types/pattern";
 import { saveBlob } from "../utils/saveBlob";
 import { Button } from "@common/components/Button";
-import { EXPORT_CSV_MAX_ROWS, HAS_DEPLOY, HAS_SECTION, KIND_LABEL, SECTIONS, errorText, filtersFor, fmtDate, fmtNum, isKind } from "../utils/format";
+import { EXPORT_CSV_MAX_ROWS, HAS_DEPLOY, HAS_SECTION, KIND_LABEL, SECTIONS, errorText, filtersFor, fmtDate, fmtNum, isKeyedSearch, isKind } from "../utils/format";
 
 const PAGE_SIZE = 50;
 
@@ -37,11 +37,11 @@ const SEARCH_GUIDE: GuideConfig = {
       body: "진단명이나 패턴 값(해시 전체)으로 찾습니다. 진단명은 Trojan/Agent.3 처럼 카테고리/패밀리.변종 으로 넣고, 단어 하나만 넣으면 그 글자가 들어간 패밀리와 같은 이름의 카테고리를 찾습니다. IHB · MDB 탭에서 해시로 찾으면 예외 키 표에 있는 키도 같이 보입니다.",
     },
     { target: "pattern-filters", title: "거르기", body: "예외 여부, 배포 여부(HDB · IHB · MDB), 영역(MDB), 등록일이나 마지막 관측일 기준 기간으로 거릅니다. 조건을 고른 뒤 검색을 누릅니다. 예외 키가 든 줄에는 영역만 걸리고 예외 · 배포 · 기간은 걸리지 않습니다." },
-    { target: "pattern-table", title: "패턴 목록", body: "최근 등록한 패턴부터 보여 줍니다. 종류마다 칸이 다릅니다. IHB · MDB 의 구분 칸은 패턴 또는 예외 키입니다 — 같은 키가 패턴과 예외 키 표에 다 있으면 한 줄(예외 키)로 보이고 등록일 · 관측 수는 예외 키 값, 예외 키만 있으면 패턴 칸은 - 입니다." },
+    { target: "pattern-table", title: "패턴 목록", body: "최근 등록한 패턴부터 보여 줍니다. 종류마다 칸이 다릅니다. IHB · MDB 를 해시로 찾으면 맨 앞 구분 칸에 패턴 또는 예외 키가 보입니다 — 같은 키가 패턴과 예외 키 표에 다 있으면 한 줄(예외 키)로 보이고 등록일 · 관측 수는 예외 키 값, 예외 키만 있으면 패턴 칸은 - 입니다." },
     {
       target: "pattern-export",
       title: "CSV 내보내기",
-      body: "지금 종류 · 조건 그대로 검색 결과를 CSV 파일로 받습니다. IHB · MDB 는 맨 앞에 구분 칸, 끝에 예외 키 등록일 · 관측 수 칸이 붙습니다. 최대 100,000줄까지 담기고, 동시에 여러 개를 받으면 잠시 기다려야 할 수 있습니다.",
+      body: "지금 종류 · 조건 그대로 검색 결과를 CSV 파일로 받습니다. IHB · MDB 를 해시로 찾았으면 화면처럼 맨 앞에 구분 칸이 있고, 끝에 패턴 등록일 · 패턴 관측 수 칸이 붙습니다. 최대 100,000줄까지 담기고, 동시에 여러 개를 받으면 잠시 기다려야 할 수 있습니다.",
     },
     { target: "pattern-row", title: "상세", body: "줄을 누르면 오른쪽에 상세가 열립니다. 근거 샘플(LDB 는 서브시그)과 예외 이력을 보고, 진단명이나 샘플 MD5 를 복사합니다. 예외 키 줄은 위에 예외 키 표 정보(등록일 · 관측 수 · 근거 샘플), 아래에 같은 키의 패턴 상세가 보입니다." },
   ],
@@ -75,7 +75,7 @@ const excOnly = (r: SearchRow) => r.source === "exception";
 /** 줄 key — 예외 키만 있는 줄은 패턴 id 가 없다 */
 const rowKey = (r: SearchRow) => (r.id != null ? `p${r.id}` : `e${r.except_key?.id}`);
 
-function columnsFor(kind: Kind, first: SearchRow | undefined): TableColumn<SearchRow>[] {
+function columnsFor(kind: Kind, first: SearchRow | undefined, keyed: boolean): TableColumn<SearchRow>[] {
   const diag: TableColumn<SearchRow> = {
     key: "diagname",
     label: "진단명",
@@ -99,12 +99,10 @@ function columnsFor(kind: Kind, first: SearchRow | undefined): TableColumn<Searc
     except,
     { key: "deployed", label: "배포", render: (r) => <YesNo value={r.deployed} on="배포 중" off="안 됨" tone="success" /> },
   ];
-  // IHB · MDB: 해시로 찾으면 예외 키 표도 같이 찾는다 — 맨 앞 구분 칸
-  const source: TableColumn<SearchRow> = {
-    key: "source",
-    label: "구분",
-    render: (r) => (r.source === "pattern" ? <Tag>패턴</Tag> : <Tag tone="exc">예외 키</Tag>),
-  };
+  // IHB · MDB 해시 검색: 예외 키 표도 같이 찾는다 — 맨 앞 구분 칸 (기본 목록 · 진단명 검색은 지금 그대로)
+  const source: TableColumn<SearchRow>[] = keyed
+    ? [{ key: "source", label: "구분", render: (r) => (r.except_key ? <Tag tone="exc">예외 키</Tag> : <Tag>패턴</Tag>) }]
+    : [];
   const hash = (label: string): TableColumn<SearchRow> => ({ key: "hash", label, render: (r) => <Mono>{r.hash}</Mono> });
   const size: TableColumn<SearchRow> = { key: "size", label: "크기", render: (r) => fmtNum(r.size) };
   switch (kind) {
@@ -113,9 +111,9 @@ function columnsFor(kind: Kind, first: SearchRow | undefined): TableColumn<Searc
     case "hsb":
       return [diag, hash("SHA256"), size, reg, { key: "expire_date", label: "만료일", render: (r) => (r.expire_date ? fmtDate(r.expire_date) : <Muted>-</Muted>) }, score, except];
     case "ihb":
-      return [source, diag, hash("import 해시"), { key: "count", label: "함수 개수", render: (r) => fmtNum(r.count) }, ...tail];
+      return [...source, diag, hash("import 해시"), { key: "count", label: "함수 개수", render: (r) => fmtNum(r.count) }, ...tail];
     case "mdb":
-      return [source, diag, hash("섹션 해시"), size, { key: "section_type", label: "영역", render: (r) => <Tag>{r.section_type}</Tag> }, ...tail];
+      return [...source, diag, hash("섹션 해시"), size, { key: "section_type", label: "영역", render: (r) => <Tag>{r.section_type}</Tag> }, ...tail];
     case "ldb":
       return [
         diag,
@@ -190,7 +188,7 @@ function SearchResults({ kind, filters, onRowClick }: { kind: Kind; filters: Sig
       <PagedTable
       guide="pattern-table"
       nav={nav}
-      columns={columnsFor(kind, nav.items[0])}
+      columns={columnsFor(kind, nav.items[0], isKeyedSearch(kind, filters.q))}
       rowKey={rowKey}
       onRowClick={onRowClick}
       empty="조건에 맞는 패턴이 없습니다"

@@ -59,8 +59,9 @@ export interface SearchRow extends Omit<SignatureRow, "id" | "diagname" | "categ
   latest_date: string | null;
   score: number | null;
   is_except: boolean | null;
-  source: "pattern" | "exception" | "both";
-  except_key: ExceptKeyRef | null;
+  /** IHB · MDB 해시 검색일 때만 온다 (그 밖은 없음 = 패턴) */
+  source?: "pattern" | "exception" | "both";
+  except_key?: ExceptKeyRef | null;
 }
 
 export interface SampleRef {

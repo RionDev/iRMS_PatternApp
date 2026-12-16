@@ -85,7 +85,7 @@ function ExceptKeyPart({ row }: { row: SearchRow }) {
             ]}
           />
           <SectionTitle>근거 샘플</SectionTitle>
-          {detail.sample_pool == null ? (
+          {detail.sample_pool == null || detail.sample_id == null ? (
             <p style={{ margin: 0, color: c.textMuted }}>근거 샘플이 없습니다</p>
           ) : (
             <InfoList rows={sampleSource(detail)} />

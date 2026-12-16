@@ -16,6 +16,13 @@ export const KIND_LABEL: Record<Kind, string> = { hdb: "HDB", hsb: "HSB", ihb: "
 export const HAS_DEPLOY: Kind[] = ["hdb", "ihb", "mdb"];
 /** 영역 거르기가 있는 종류 (BE HAS_SECTION) */
 export const HAS_SECTION: Kind[] = ["mdb"];
+/** 예외 키 표가 있는 종류 (BE EXC_MODEL) */
+export const HAS_EXCEPT_KEYS: Kind[] = ["ihb", "mdb"];
+
+/** 예외 키도 같이 찾는 검색인가 — IHB · MDB 에서 검색어가 해시(16자 hex) 전체값일 때 (BE query.parse_q · key_hash_query 와 같은 판단) */
+export function isKeyedSearch(kind: Kind, q: string | undefined): boolean {
+  return HAS_EXCEPT_KEYS.includes(kind) && /^[0-9a-fA-F]{16}$/.test((q ?? "").trim());
+}
 
 export const SECTIONS = ["code", "dotnet_strings", "dotnet_blob"];
 

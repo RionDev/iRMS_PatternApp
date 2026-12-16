@@ -129,6 +129,30 @@ describe('SearchPage except keys (IHB hash search)', () => {
     expect(rows[2].textContent).toContain('-');
   });
 
+  it('ihb default list and diagnosis search have no 구분 column', async () => {
+    svc.listSignatures.mockResolvedValue({ items: [{ ...merged, source: undefined, except_key: undefined }], next_cursor: null, has_more: false, total: 1, snapshot_idx: 1 });
+    for (const url of ['/?kind=ihb', '/?kind=ihb&q=UiTestTrojan/UiTestReg']) {
+      const { unmount } = renderPage(url);
+      expect(await screen.findByText('UiTestTrojan/UiTestReg.0.I')).toBeInTheDocument();
+      expect(screen.queryByText('구분')).toBeNull();
+      // 등록일 · 관측 수는 패턴 값
+      expect(screen.getAllByRole('row')[1]).toHaveTextContent('2026-12-15');
+      unmount();
+    }
+  });
+
+  it('exception-pool key without sample id says no evidence sample', async () => {
+    svc.getExceptKey.mockResolvedValue({
+      id: 80000001, kind: 'ihb', hash: 'f2d51a2671d997a4', count: 86, size: null, section_type: null,
+      register_date: '2026-12-15T17:39:13', seen_count: 3, sample_id: null, sample_pool: 'exception', sample: null,
+    });
+    renderPage('/?kind=ihb&q=f2d51a2671d997a4');
+    await screen.findByText('UiTestTrojan/UiTestReg.0.I');
+    fireEvent.click(screen.getAllByRole('row')[2]);
+    expect(await screen.findByText('근거 샘플이 없습니다')).toBeInTheDocument();
+    expect(screen.queryByText(/id null/)).toBeNull();
+  });
+
   it('hdb tab has no 구분 column', async () => {
     svc.listSignatures.mockResolvedValue(page(0));
     renderPage('/?kind=hdb');
