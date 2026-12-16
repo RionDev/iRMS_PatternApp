@@ -1,5 +1,5 @@
 import axios from "axios";
-import type { Kind, SignatureFilters } from "../types/pattern";
+import type { Kind, SignatureFilters, Tab } from "../types/pattern";
 
 /** 탭 순서 · 이름 · 설명 (목업 그대로) */
 export const KINDS: { kind: Kind; label: string; desc: string }[] = [
@@ -12,6 +12,9 @@ export const KINDS: { kind: Kind; label: string; desc: string }[] = [
 
 export const KIND_LABEL: Record<Kind, string> = { hdb: "HDB", hsb: "HSB", ihb: "IHB", mdb: "MDB", ldb: "LDB" };
 
+/** 전체 탭 — 맨 앞, 주소에 kind 가 없으면 이 탭 */
+export const ALL_TAB = { label: "전체", desc: "다섯 종류를 등록일 순으로 함께" };
+
 /** 배포 거르기가 있는 종류 (BE HAS_DEPLOY) */
 export const HAS_DEPLOY: Kind[] = ["hdb", "ihb", "mdb"];
 /** 영역 거르기가 있는 종류 (BE HAS_SECTION) */
@@ -19,9 +22,17 @@ export const HAS_SECTION: Kind[] = ["mdb"];
 /** 예외 키 표가 있는 종류 (BE EXC_MODEL) */
 export const HAS_EXCEPT_KEYS: Kind[] = ["ihb", "mdb"];
 
-/** 예외 키도 같이 찾는 검색인가 — IHB · MDB 에서 검색어가 해시(16자 hex) 전체값일 때 (BE query.parse_q · key_hash_query 와 같은 판단) */
-export function isKeyedSearch(kind: Kind, q: string | undefined): boolean {
-  return HAS_EXCEPT_KEYS.includes(kind) && /^[0-9a-fA-F]{16}$/.test((q ?? "").trim());
+/** 예외 키도 같이 찾는 검색인가 — IHB · MDB(전체 탭 포함)에서 검색어가 해시(16자 hex) 전체값일 때
+ *  (BE query.parse_q · key_hash_query · search_all.is_keyed 와 같은 판단) */
+export function isKeyedSearch(tab: Tab, q: string | undefined): boolean {
+  return (tab === "all" || HAS_EXCEPT_KEYS.includes(tab)) && /^[0-9a-fA-F]{16}$/.test((q ?? "").trim());
+}
+
+/** 전체 탭 해시 검색 — 길이로 종류를 고른다 (BE search_all.hash_kinds: 16 → IHB · MDB, 32 → HDB, 64 → HSB) */
+export function hashLength(q: string | undefined): 16 | 32 | 64 | null {
+  const s = (q ?? "").trim();
+  if (!/^[0-9a-fA-F]+$/.test(s)) return null;
+  return s.length === 16 || s.length === 32 || s.length === 64 ? s.length : null;
 }
 
 export const SECTIONS = ["code", "dotnet_strings", "dotnet_blob"];
@@ -30,11 +41,11 @@ export function isKind(v: string | null): v is Kind {
   return v === "hdb" || v === "hsb" || v === "ihb" || v === "mdb" || v === "ldb";
 }
 
-/** 그 종류에 없는 조건을 지운다 (BE 는 400 으로 막는다) */
-export function filtersFor(kind: Kind, f: SignatureFilters): SignatureFilters {
+/** 그 탭에 없는 조건을 지운다 (BE 는 400 으로 막는다). 전체 탭: 배포는 남기고(HSB · LDB 는 BE 가 뺀다) 영역은 없다 */
+export function filtersFor(tab: Tab, f: SignatureFilters): SignatureFilters {
   const out: SignatureFilters = { ...f };
-  if (!HAS_DEPLOY.includes(kind)) delete out.deployed;
-  if (!HAS_SECTION.includes(kind)) delete out.section;
+  if (tab !== "all" && !HAS_DEPLOY.includes(tab)) delete out.deployed;
+  if (tab === "all" || !HAS_SECTION.includes(tab)) delete out.section;
   if (out.date_by === "reg") delete out.date_by; // 기본값
   for (const k of Object.keys(out) as (keyof SignatureFilters)[]) if (!out[k]) delete out[k];
   return out;

@@ -2,6 +2,9 @@
 
 export type Kind = "hdb" | "hsb" | "ihb" | "mdb" | "ldb";
 
+/** 검색 탭 — 종류 다섯 + 전체(다섯 종류를 한 목록으로, BE GET /signatures/all) */
+export type Tab = Kind | "all";
+
 export type SectionType = "code" | "dotnet_strings" | "dotnet_blob";
 
 export interface SignatureRow {

@@ -1,11 +1,16 @@
 import apiClient from "@common/services/apiClient";
 import type { Page } from "@common/types/pagination";
-import type { ExceptKeyDetail, Kind, SearchRow, SignatureDetail, SignatureFilters, SignatureSummary } from "../types/pattern";
+import type { ExceptKeyDetail, Kind, SearchRow, SignatureDetail, SignatureFilters, SignatureSummary, Tab } from "../types/pattern";
 
 const BASE = "/api/pattern";
 
+/** 종류 탭은 with_except_keys 로 예외 키도 같이, 전체 탭(/signatures/all)은 16자 해시면 늘 같이 찾는다 */
+function keyFlag(tab: Tab): { with_except_keys?: boolean } {
+  return tab === "all" ? {} : { with_except_keys: true };
+}
+
 export async function listSignatures(
-  kind: Kind,
+  tab: Tab,
   f: SignatureFilters,
   cursor?: string,
   snapshotIdx?: number,
@@ -13,8 +18,8 @@ export async function listSignatures(
 ): Promise<Page<SearchRow>> {
   const filters = Object.fromEntries(Object.entries(f).filter(([, v]) => v));
   // with_except_keys: IHB · MDB 해시 검색이면 예외 키 표도 같이 찾는다 (줄마다 source · except_key)
-  const res = await apiClient.get<Page<SearchRow>>(`${BASE}/signatures/${kind}`, {
-    params: { ...filters, with_except_keys: true, cursor, snapshot_idx: snapshotIdx, size },
+  const res = await apiClient.get<Page<SearchRow>>(`${BASE}/signatures/${tab}`, {
+    params: { ...filters, ...keyFlag(tab), cursor, snapshot_idx: snapshotIdx, size },
   });
   return res.data;
 }
@@ -35,9 +40,9 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-function fallbackName(kind: Kind): string {
+function fallbackName(tab: Tab): string {
   const d = new Date();
-  return `pattern-${kind}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.csv`;
+  return `pattern-${tab}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.csv`;
 }
 
 function nameFromDisposition(header: unknown): string | null {
@@ -63,16 +68,16 @@ function readText(blob: Blob): Promise<string> {
   });
 }
 
-/** 지금 탭 종류 · 조건 그대로 CSV 를 받는다 (토큰은 apiClient 가 붙인다). */
-export async function exportSignaturesCsv(kind: Kind, f: SignatureFilters): Promise<{ blob: Blob; filename: string }> {
+/** 지금 탭(종류 또는 전체) · 조건 그대로 CSV 를 받는다 (토큰은 apiClient 가 붙인다). */
+export async function exportSignaturesCsv(tab: Tab, f: SignatureFilters): Promise<{ blob: Blob; filename: string }> {
   const filters = Object.fromEntries(Object.entries(f).filter(([, v]) => v));
   try {
-    const res = await apiClient.get<Blob>(`${BASE}/signatures/${kind}/export.csv`, {
-      params: { ...filters, with_except_keys: true }, // 맨 앞 구분 칸 · 예외 키 줄 (목록과 같은 줄)
+    const res = await apiClient.get<Blob>(`${BASE}/signatures/${tab}/export.csv`, {
+      params: { ...filters, ...keyFlag(tab) }, // 맨 앞 구분 칸 · 예외 키 줄 (목록과 같은 줄)
       responseType: "blob",
       timeout: 120000, // 최대 10만 줄 — 기본 10초로는 모자란다
     });
-    return { blob: res.data, filename: nameFromDisposition(res.headers?.["content-disposition"]) ?? fallbackName(kind) };
+    return { blob: res.data, filename: nameFromDisposition(res.headers?.["content-disposition"]) ?? fallbackName(tab) };
   } catch (e) {
     // blob 으로 받은 오류 본문(JSON)을 풀어 errorText 가 detail 을 읽게 한다
     const resp = (e as { response?: { data?: unknown } }).response;

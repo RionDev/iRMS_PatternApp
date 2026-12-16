@@ -20,30 +20,42 @@ import { ExceptKeyDrawer } from "../components/ExceptKeyDetail";
 import { SignatureDetail } from "../components/SignatureDetail";
 import { PATTERN_APP, PatternFeature } from "../features";
 import { exportSignaturesCsv, getSummary, listSignatures } from "../services/patternService";
-import type { Kind, SearchRow, SignatureFilters, SignatureSummary } from "../types/pattern";
+import type { Kind, SearchRow, SignatureFilters, SignatureSummary, Tab } from "../types/pattern";
 import { saveBlob } from "../utils/saveBlob";
 import { Button } from "@common/components/Button";
-import { EXPORT_CSV_MAX_ROWS, HAS_DEPLOY, HAS_SECTION, KIND_LABEL, SECTIONS, errorText, filtersFor, fmtDate, fmtNum, isKeyedSearch, isKind } from "../utils/format";
+import { EXPORT_CSV_MAX_ROWS, HAS_DEPLOY, HAS_SECTION, KIND_LABEL, SECTIONS, errorText, filtersFor, fmtDate, fmtNum, hashLength, isKeyedSearch, isKind } from "../utils/format";
 
 const PAGE_SIZE = 50;
 
 const SEARCH_GUIDE: GuideConfig = {
-  id: "pattern/search@2",
+  id: "pattern/search@3",
   steps: [
-    { target: "pattern-kinds", title: "종류 탭", body: "HDB · HSB · IHB · MDB · LDB 중 볼 종류를 고릅니다. 탭 옆 숫자는 그 종류의 전체 패턴 수, 오른쪽 글은 그 종류가 무엇으로 진단하는지입니다." },
+    {
+      target: "pattern-kinds",
+      title: "종류 탭",
+      body: "처음에는 전체 탭이 열립니다 — HDB · HSB · IHB · MDB · LDB 다섯 종류를 최근 등록 순으로 함께 보여 줍니다. 한 종류만 보려면 그 탭을 고릅니다. 탭 옆 숫자는 전체 패턴 수, 오른쪽 글은 그 탭 설명입니다.",
+    },
     {
       target: "pattern-search",
       title: "검색",
-      body: "진단명이나 패턴 값(해시 전체)으로 찾습니다. 진단명은 Trojan/Agent.3 처럼 카테고리/패밀리.변종 으로 넣고, 단어 하나만 넣으면 그 글자가 들어간 패밀리와 같은 이름의 카테고리를 찾습니다. IHB · MDB 탭에서 해시로 찾으면 예외 키 표에 있는 키도 같이 보입니다.",
+      body: "진단명이나 패턴 값(해시 전체)으로 찾습니다. 진단명은 Trojan/Agent.3 처럼 카테고리/패밀리.변종 으로 넣고, 단어 하나만 넣으면 그 글자가 들어간 패밀리와 같은 이름의 카테고리를 찾습니다. 끝에 종류 글자(.H .S .I .M .L)를 붙이면 그 종류만 찾습니다. 전체 탭에서는 해시 길이로 종류를 고릅니다 — 16자 IHB · MDB, 32자 HDB, 64자 HSB. IHB · MDB 를 해시로 찾으면 예외 키 표에 있는 키도 같이 보입니다.",
     },
-    { target: "pattern-filters", title: "거르기", body: "예외 여부, 배포 여부(HDB · IHB · MDB), 영역(MDB), 등록일이나 마지막 관측일 기준 기간으로 거릅니다. 조건을 고른 뒤 검색을 누릅니다. 예외 키가 든 줄에는 영역만 걸리고 예외 · 배포 · 기간은 걸리지 않습니다." },
-    { target: "pattern-table", title: "패턴 목록", body: "최근 등록한 패턴부터 보여 줍니다. 종류마다 칸이 다릅니다. IHB · MDB 를 해시로 찾으면 맨 앞 구분 칸에 패턴 또는 예외 키가 보입니다 — 같은 키가 패턴과 예외 키 표에 다 있으면 한 줄(예외 키)로 보이고 등록일 · 관측 수는 예외 키 값, 예외 키만 있으면 패턴 칸은 - 입니다." },
+    {
+      target: "pattern-filters",
+      title: "거르기",
+      body: "예외 여부, 배포 여부(HDB · IHB · MDB), 영역(MDB 탭), 등록일이나 마지막 관측일 기준 기간으로 거릅니다. 조건을 고른 뒤 검색을 누릅니다. 전체 탭에서 배포를 고르면 배포 정보가 없는 HSB · LDB 는 빠집니다. 예외 키가 든 줄에는 영역만 걸리고 예외 · 배포 · 기간은 걸리지 않습니다.",
+    },
+    {
+      target: "pattern-table",
+      title: "패턴 목록",
+      body: "최근 등록한 패턴부터 보여 줍니다. 전체 탭은 맨 앞 종류 칸이 있고, 종류마다 다른 값은 패턴 값 · 세부 두 칸에 모았습니다(없는 값은 -). IHB · MDB 를 해시로 찾으면 맨 앞 구분 칸에 패턴 또는 예외 키가 보입니다 — 같은 키가 패턴과 예외 키 표에 다 있으면 한 줄(예외 키)로 보이고 등록일 · 관측 수는 예외 키 값, 예외 키만 있으면 패턴 칸은 - 입니다.",
+    },
     {
       target: "pattern-export",
       title: "CSV 내보내기",
-      body: "지금 종류 · 조건 그대로 검색 결과를 CSV 파일로 받습니다. IHB · MDB 를 해시로 찾았으면 화면처럼 맨 앞에 구분 칸이 있고, 끝에 패턴 등록일 · 패턴 관측 수 칸이 붙습니다. 최대 100,000줄까지 담기고, 동시에 여러 개를 받으면 잠시 기다려야 할 수 있습니다.",
+      body: "지금 탭 · 조건 그대로 검색 결과를 CSV 파일로 받습니다. 전체 탭은 화면 순서대로 다섯 종류를 한 파일에 담고 칸은 해시 · 크기 · 함수 개수처럼 나눠 넣습니다(없는 칸은 빈칸). IHB · MDB 를 해시로 찾았으면 화면처럼 맨 앞에 구분 칸이 있고, 끝에 패턴 등록일 · 패턴 관측 수 칸이 붙습니다. 최대 100,000줄까지 담기고, 동시에 여러 개를 받으면 잠시 기다려야 할 수 있습니다.",
     },
-    { target: "pattern-row", title: "상세", body: "줄을 누르면 오른쪽에 상세가 열립니다. 근거 샘플(LDB 는 서브시그)과 예외 이력을 보고, 진단명이나 샘플 MD5 를 복사합니다. 예외 키 줄은 위에 예외 키 표 정보(등록일 · 관측 수 · 근거 샘플), 아래에 같은 키의 패턴 상세가 보입니다." },
+    { target: "pattern-row", title: "상세", body: "줄을 누르면 오른쪽에 그 종류의 상세가 열립니다. 근거 샘플(LDB 는 서브시그)과 예외 이력을 보고, 진단명이나 샘플 MD5 를 복사합니다. 예외 키 줄은 위에 예외 키 표 정보(등록일 · 관측 수 · 근거 샘플), 아래에 같은 키의 패턴 상세가 보입니다." },
   ],
 };
 
@@ -60,9 +72,10 @@ function readFilters(params: URLSearchParams): SignatureFilters {
   return f as SignatureFilters;
 }
 
-function toParams(kind: Kind, f: SignatureFilters): URLSearchParams {
-  const p = new URLSearchParams({ kind });
-  for (const [k, v] of Object.entries(filtersFor(kind, f))) if (v) p.set(k, v);
+/** 전체 탭은 기본이라 주소에 kind 를 넣지 않는다 */
+function toParams(tab: Tab, f: SignatureFilters): URLSearchParams {
+  const p = new URLSearchParams(tab === "all" ? {} : { kind: tab });
+  for (const [k, v] of Object.entries(filtersFor(tab, f))) if (v) p.set(k, v);
   return p;
 }
 
@@ -73,9 +86,50 @@ const dash = <Muted>-</Muted>;
 const excOnly = (r: SearchRow) => r.source === "exception";
 
 /** 줄 key — 예외 키만 있는 줄은 패턴 id 가 없다 */
-const rowKey = (r: SearchRow) => (r.id != null ? `p${r.id}` : `e${r.except_key?.id}`);
+const rowKey = (r: SearchRow) => (r.id != null ? `${r.kind}-p${r.id}` : `${r.kind}-e${r.except_key?.id}`);
 
-function columnsFor(kind: Kind, first: SearchRow | undefined, keyed: boolean): TableColumn<SearchRow>[] {
+/** 전체 탭 종류 꼬리표 (목업 ktag) */
+function KindTag({ kind }: { kind: Kind }) {
+  const { theme } = useThemeStore();
+  const c = theme.colors;
+  return (
+    <span style={{ display: "inline-block", minWidth: "38px", padding: "2px 6px", borderRadius: theme.radius.sm, fontSize: "11px", fontWeight: 700, letterSpacing: ".3px", background: c.surfaceMuted, color: c.text, border: `1px solid ${c.border}` }}>
+      {KIND_LABEL[kind]}
+    </span>
+  );
+}
+
+const ellipsis = { maxWidth: "230px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" as const, textAlign: "left" as const };
+
+/** 전체 탭 "패턴 값" — 해시(HSB 는 줄임, 상세에 전체) 또는 LDB 클러스터 번호 */
+function patternValue(r: SearchRow) {
+  if (r.kind === "ldb") return <span title={`클러스터 ${r.cluster_id}`}>클러스터 {r.cluster_id}</span>;
+  return (
+    <span title={r.hash ?? undefined}>
+      <Mono>{r.hash}</Mono>
+    </span>
+  );
+}
+
+/** 전체 탭 "세부" — HDB · HSB 크기, IHB 함수 개수, MDB 크기 + 영역, LDB 서브시그 수 */
+function detailValue(r: SearchRow) {
+  switch (r.kind) {
+    case "ihb":
+      return <Muted>함수 {fmtNum(r.count)}개</Muted>;
+    case "mdb":
+      return (
+        <Muted>
+          {fmtNum(r.size)} B · <Tag>{r.section_type}</Tag>
+        </Muted>
+      );
+    case "ldb":
+      return <Muted>서브시그 {fmtNum(r.subsig_count)}개</Muted>;
+    default:
+      return <Muted>{fmtNum(r.size)} B</Muted>;
+  }
+}
+
+function columnsFor(kind: Tab, first: SearchRow | undefined, keyed: boolean): TableColumn<SearchRow>[] {
   const diag: TableColumn<SearchRow> = {
     key: "diagname",
     label: "진단명",
@@ -106,6 +160,16 @@ function columnsFor(kind: Kind, first: SearchRow | undefined, keyed: boolean): T
   const hash = (label: string): TableColumn<SearchRow> => ({ key: "hash", label, render: (r) => <Mono>{r.hash}</Mono> });
   const size: TableColumn<SearchRow> = { key: "size", label: "크기", render: (r) => fmtNum(r.size) };
   switch (kind) {
+    case "all":
+      // 목업 ①: [구분] 종류 · 진단명 · 패턴 값 · 세부 · 등록일 · 마지막 관측 · 관측 수 · 점수 · 예외 · 배포 (HSB · LDB 관측 수 · 배포는 -)
+      return [
+        ...source,
+        { key: "kind", label: "종류", render: (r) => <KindTag kind={r.kind} /> },
+        diag,
+        { key: "hash", label: "패턴 값", cellStyle: ellipsis, render: patternValue },
+        { key: "detail", label: "세부", render: detailValue },
+        ...tail,
+      ];
     case "hdb":
       return [diag, hash("MD5"), size, ...tail];
     case "hsb":
@@ -136,7 +200,7 @@ function columnsFor(kind: Kind, first: SearchRow | undefined, keyed: boolean): T
 }
 
 /** 검색 결과 표 — 쿼리마다 key 로 다시 마운트한다. nav · 오류 state 가 이 안에 있어 쿼리끼리 섞이지 않는다. */
-function SearchResults({ kind, filters, onRowClick }: { kind: Kind; filters: SignatureFilters; onRowClick: (r: SearchRow) => void }) {
+function SearchResults({ kind, filters, onRowClick }: { kind: Tab; filters: SignatureFilters; onRowClick: (r: SearchRow) => void }) {
   const [error, setError] = useState<string | null>(null);
   const fetcher = useCallback(
     (cursor?: string, snapshotIdx?: number, size?: number) =>
@@ -185,6 +249,7 @@ function SearchResults({ kind, filters, onRowClick }: { kind: Kind; filters: Sig
           </Button>
         </div>
       )}
+      <AllNotice kind={kind} filters={filters} />
       <PagedTable
       guide="pattern-table"
       nav={nav}
@@ -196,6 +261,37 @@ function SearchResults({ kind, filters, onRowClick }: { kind: Kind; filters: Sig
       dense
     />
     </>
+  );
+}
+
+/** 전체 탭 표 위 한 줄 알림 — 해시 길이로 고른 종류, 배포 거르기로 빠진 HSB · LDB */
+function AllNotice({ kind, filters }: { kind: Tab; filters: SignatureFilters }) {
+  const { theme, isDarkMode } = useThemeStore();
+  if (kind !== "all") return null;
+  const len = hashLength(filters.q);
+  const lines: string[] = [];
+  if (len === 16) lines.push("16자 해시 → IHB · MDB 패턴과 예외 키를 함께 찾았습니다. (32자 = HDB, 64자 = HSB)");
+  else if (len === 32) lines.push("32자 해시 → HDB 에서 찾았습니다. (16자 = IHB · MDB, 64자 = HSB)");
+  else if (len === 64) lines.push("64자 해시 → HSB 에서 찾았습니다. (16자 = IHB · MDB, 32자 = HDB)");
+  if (filters.deployed) lines.push("배포 정보는 HDB · IHB · MDB 에만 있어 HSB · LDB 는 빠졌습니다.");
+  if (!lines.length) return null;
+  return (
+    <div
+      role="note"
+      style={{
+        fontSize: theme.fontSize.sm,
+        color: isDarkMode ? "#fcd34d" : "#92400e",
+        background: isDarkMode ? "#451a03" : "#fffbeb",
+        border: `1px solid ${isDarkMode ? "#78350f" : "#fde68a"}`,
+        borderRadius: theme.radius.sm,
+        padding: "6px 10px",
+        marginBottom: "8px",
+      }}
+    >
+      {lines.map((l) => (
+        <div key={l}>{l}</div>
+      ))}
+    </div>
   );
 }
 
@@ -219,7 +315,7 @@ function SpanChip({ from, to, by, onClear }: { from?: string; to?: string; by?: 
 function SearchContent() {
   const [params, setParams] = useSearchParams();
   const kindParam = params.get("kind");
-  const kind: Kind = isKind(kindParam) ? kindParam : "hdb";
+  const kind: Tab = isKind(kindParam) ? kindParam : "all"; // 주소에 kind 가 없으면 전체 탭
   const query = params.toString();
   const applied = useMemo(() => filtersFor(kind, readFilters(new URLSearchParams(query))), [kind, query]);
 
@@ -234,7 +330,7 @@ function SearchContent() {
 
   const [selected, setSelected] = useState<SearchRow | null>(null);
 
-  const changeKind = (k: Kind) => {
+  const changeKind = (k: Tab) => {
     if (k === kind) return;
     setSelected(null);
     setParams(toParams(k, applied));
@@ -243,7 +339,7 @@ function SearchContent() {
   const clearSpan = () => setParams(toParams(kind, { ...applied, from: undefined, to: undefined }));
   const reset = () => {
     setDraft({});
-    setParams(new URLSearchParams({ kind }));
+    setParams(toParams(kind, {}));
   };
 
   const set = (k: keyof SignatureFilters) => (e: { target: { value: string } }) => setDraft({ ...draft, [k]: e.target.value || undefined });
@@ -267,14 +363,14 @@ function SearchContent() {
             <option value="1">예외만</option>
             <option value="0">예외 아님</option>
           </SearchSelect>
-          {HAS_DEPLOY.includes(kind) && (
+          {(kind === "all" || HAS_DEPLOY.includes(kind)) && (
             <SearchSelect aria-label="배포" value={draft.deployed ?? ""} onChange={set("deployed")} style={compact}>
               <option value="">배포 전체</option>
               <option value="1">배포 중</option>
               <option value="0">배포 안 됨</option>
             </SearchSelect>
           )}
-          {HAS_SECTION.includes(kind) && (
+          {kind !== "all" && HAS_SECTION.includes(kind) && (
             <SearchSelect aria-label="영역" value={draft.section ?? ""} onChange={set("section")} style={compact}>
               <option value="">영역 전체</option>
               {SECTIONS.map((s) => (

@@ -11,8 +11,8 @@ export const STAT_KINDS: { kind: Kind; label: string; color: string }[] = [
 
 export const KIND_TEXT: Record<Kind, string> = { hdb: 'HDB', mdb: 'MDB', ihb: 'IHB', ldb: 'LDB', hsb: 'HSB' };
 
-/** 패턴 검색 주소 — 종류를 안 골랐으면 HDB 탭 */
+/** 패턴 검색 주소 — 종류를 안 골랐으면 전체 탭 (주소에 kind 없음) */
 export function searchUrl(kind: Kind | null, params: Record<string, string>): string {
-  const p = new URLSearchParams({ kind: kind ?? 'hdb', ...params });
+  const p = new URLSearchParams({ ...(kind ? { kind } : {}), ...params });
   return `/?${p.toString()}`;
 }

@@ -4,11 +4,12 @@
 
 ## 책임
 
-- 패턴 검색 `/` (`pages/SearchPage`): 종류 탭(탭 옆 숫자 = summary 전체 행 수, 오른쪽 = 종류 설명) · 검색 한 줄 · 표 · 행 클릭 시 Drawer 상세
+- 패턴 검색 `/` (`pages/SearchPage`): 종류 탭(맨 앞 전체, 탭 옆 숫자 = summary 전체 행 수 · 전체는 합, 오른쪽 = 탭 설명) · 검색 한 줄 · 표 · 행 클릭 시 Drawer 상세
+- 전체 탭(주소에 kind 가 없으면 이 탭 — 기본): BE `GET /signatures/all`(with_except_keys 안 보냄 — 16자 해시면 BE 가 늘 같이 찾음). 칸 `[구분] 종류 · 진단명 · 패턴 값 · 세부 · 등록일 · 마지막 관측 · 관측 수 · 점수 · 예외 · 배포`(패턴 값 = 해시 또는 LDB "클러스터 N", 세부 = 크기 / 함수 N개 / 크기 · 영역 / 서브시그 N개, 없는 값 "-"). 배포 거르기는 남기고(HSB · LDB 는 BE 가 빼고 표 위 한 줄 알림) 영역은 숨긴다. 해시 검색이면 길이별 종류를 표 위 한 줄로 알린다(16 IHB · MDB, 32 HDB, 64 HSB). 구분 칸은 16자 해시일 때만. 상세는 줄의 종류 상세 그대로. CSV `/signatures/all/export.csv`(칸 펼침)
 - 검색어는 진단명(`카테고리/패밀리.변종.종류글자`, 단어 하나면 패밀리 포함 · 카테고리 일치) 또는 해시 전체값. 해석은 BE 가 한다
-- 거르기: 예외 여부(전 종류), 배포 여부(HDB · IHB · MDB), 영역(MDB), 등록일 · 마지막 관측일 기준 최근 N일
+- 거르기: 예외 여부(전 종류), 배포 여부(HDB · IHB · MDB · 전체), 영역(MDB 탭), 등록일 · 마지막 관측일 기준 최근 N일
 - 상세: 패턴 칸 · 근거 샘플(LDB 는 대표 샘플 + 서브시그) · 예외 이력, "진단명 복사" · "샘플 MD5 복사"(근거 샘플 있을 때)
-- 예외 키 같이 보이기: 목록 · CSV 는 늘 `with_except_keys=true` 로 부른다. IHB · MDB 탭에서 해시(16자 hex)로 찾을 때만(`utils/format` `isKeyedSearch`) 예외 키 표(exception_ihb · exception_mdb)도 같이 와서 맨 앞 "구분" 칸(패턴 · 예외 키)에 보인다. CSV 도 같은 칸 · 같은 값(등록일 · 관측 수는 예외 키 값), 끝에 패턴 등록일 · 패턴 관측 수. 같은 키(IHB 해시+함수 개수, MDB 해시+크기+영역)는 한 줄 "예외 키" — 진단명 · 마지막 관측 · 점수 · 예외 · 배포는 패턴 값, 등록일 · 관측 수는 예외 키 값. 예외 키만이면 패턴 칸 "-". 예외 · 배포 · 기간 거르기는 예외 키 든 줄에 안 걸리고 영역은 걸린다(BE). 상세는 `components/ExceptKeyDetail`(위 "예외 키 표 정보", 아래 패턴 상세 `SignatureDetail part`). 데몬이 예외 키로 무엇을 하는지는 화면에 적지 않는다
+- 예외 키 같이 보이기: 종류 탭 목록 · CSV 는 늘 `with_except_keys=true` 로 부른다. IHB · MDB 탭(과 전체 탭)에서 해시(16자 hex)로 찾을 때만(`utils/format` `isKeyedSearch`) 예외 키 표(exception_ihb · exception_mdb)도 같이 와서 맨 앞 "구분" 칸(패턴 · 예외 키)에 보인다. CSV 도 같은 칸 · 같은 값(등록일 · 관측 수는 예외 키 값), 끝에 패턴 등록일 · 패턴 관측 수. 같은 키(IHB 해시+함수 개수, MDB 해시+크기+영역)는 한 줄 "예외 키" — 진단명 · 마지막 관측 · 점수 · 예외 · 배포는 패턴 값, 등록일 · 관측 수는 예외 키 값. 예외 키만이면 패턴 칸 "-". 예외 · 배포 · 기간 거르기는 예외 키 든 줄에 안 걸리고 영역은 걸린다(BE). 상세는 `components/ExceptKeyDetail`(위 "예외 키 표 정보", 아래 패턴 상세 `SignatureDetail part`). 데몬이 예외 키로 무엇을 하는지는 화면에 적지 않는다
 - HDB · HSB · LDB 탭 · 진단명 검색 · 기본 목록은 예전 그대로(패턴만, 구분 칸 없음)
 - 통계 `/stats/*` (`stats/`, stats 기능): `등록` /stats/register · `패밀리` /stats/family · `근거 샘플` /stats/sample · `배포 · 예외` /stats/deploy, `/stats` → register(쿼리 유지). API 는 BE `/api/pattern/stats/*`(scheduler 가 채운 irms-db `stats_pattern_*`)
 - 예외 · 등록 `/tools/*` (`tools/`, except 또는 register 기능): 사이드 메뉴 `예외 · 등록` 그룹.
@@ -21,7 +22,7 @@
 
 - 독립 실행 시 Vite dev server 포트 3006, 게이트웨이 경로 `/pattern/`
 - 화면 틀은 `components/PageShell`(앱 권한 + 메뉴), 목록은 `components/PagedTable`(tool 앱에서 복사, 칸이 많아 `dense` 로 좌우 여백을 줄인다) + common `usePagedNav`
-- 탭 · 조건은 URL 쿼리(`kind · q · except · deployed · section · date_by · days`)가 정본. 검색 버튼이 쿼리를 바꾸고 `usePagedNav` deps 는 쿼리 문자열. 탭을 바꾸면 그 탭에 없는 조건(배포 · 영역)은 쿼리에서 지운다 — BE 는 그런 조건을 400 으로 막는다(`utils/format.ts` `filtersFor`)
+- 탭 · 조건은 URL 쿼리(`kind · q · except · deployed · section · date_by · days`)가 정본. kind 가 없으면 전체 탭. 검색 버튼이 쿼리를 바꾸고 `usePagedNav` deps 는 쿼리 문자열. 탭을 바꾸면 그 탭에 없는 조건(배포 · 영역)은 쿼리에서 지운다 — BE 는 그런 조건을 400 으로 막는다(`utils/format.ts` `filtersFor`)
 - 표 칸은 종류마다 다르다(목업 그대로, `SearchPage` `columnsFor`). HSB 전체 0건이면 표 대신 "등록된 HSB 패턴이 없습니다"
 - BE 400 · 404 detail 은 표 · 상세 오류 문구로 그대로 보인다(`errorText`)
 - 타입 `types/pattern.ts` 는 BE `schemas.py` 와 같은 이름 · 칸. 해시는 소문자 hex, 날짜는 ISO 문자열로 온다
@@ -33,7 +34,7 @@
 - 보기 · 종류는 URL `?view=&kind=` 가 정본(`hooks/useStatsQuery`). view 가 없거나 틀리면 week 로 replace. 메뉴 링크에도 붙여 화면을 옮겨도 유지한다
 - 급상승(`rising`)은 패밀리 순위만 `/stats/family/rising` 을 부르고, 다른 카드 · KPI 는 주간 값(`toApiView`) + "주간 기준"
 - null(재관측 · 배포 · 배포율)은 "—" 로 보인다. 0 으로 바꾸지 않는다. id 0 이름은 BE 가 "알 수 없음" 으로 준다(패밀리 링크 없음)
-- 일별 등록 막대 클릭 → `/?kind=<종류>&from=<날짜>&to=<날짜>`(전체 보기의 월 막대는 그 달 1일~말일), 패밀리 클릭 → `/?kind=<고른 종류 또는 hdb>&q=<패밀리>`
+- 일별 등록 막대 클릭 → `/?kind=<종류>&from=<날짜>&to=<날짜>`(전체 보기의 월 막대는 그 달 1일~말일), 패밀리 클릭 → `/?kind=<고른 종류>&q=<패밀리>`(종류를 안 골랐으면 kind 없이 → 전체 탭)
 - 카테고리 비중의 "그 밖" 은 `HBars` `others` 로 막대 없이 마지막 줄, 막대 길이는 이름 있는 행 기준, `share` 로 비중(%)을 붙인다
 - 카드 CSV 는 받은 값 그대로(`utils/csv.ts`, UTF-8 BOM, null 은 빈 칸, `= + - @` 탭 · CR 로 시작하는 문자열 칸은 앞에 `'`), 파일명 `pattern-stats-<카드>-<view>.csv`. export_csv 기능이 없으면 버튼을 숨긴다
 - 통계 화면은 echarts 가 커서 lazy(`stats/pages/lazy.ts`) — stats 기능이 있으면 다른 화면에서 미리 받아 둔다
@@ -59,6 +60,6 @@
 
 ## 사용 안내
 
-- `pattern/search@2`: 종류 탭 · 검색(진단명 형식 예, 해시면 예외 키도) · 거르기 · 표(구분 칸) · CSV · 상세(첫 줄, 예외 키 상세). 화면에 기능을 더하면 안내 단계도 같이 고친다
+- `pattern/search@3`: 종류 탭(전체가 기본) · 검색(진단명 형식 예, 종류 글자, 전체 탭 해시 길이, 해시면 예외 키도) · 거르기 · 표(구분 칸) · CSV · 상세(첫 줄, 예외 키 상세). 화면에 기능을 더하면 안내 단계도 같이 고친다
 - `pattern/tools-extract`: 파일 올리기 · 내 작업 · 진행 · 거르기 · 결과 표 · 예외 · 등록 (`tools/utils/guide.ts`)
 - `pattern/stats-register` · `pattern/stats-family` · `pattern/stats-sample` · `pattern/stats-deploy`: 공통 앞 단계(메뉴 · 보기 · 종류 · 요약, `stats/utils/guide.ts`) + 화면 카드 + CSV

@@ -184,3 +184,105 @@ describe('SearchPage except keys (IHB hash search)', () => {
     expect(screen.queryByRole('button', { name: '진단명 복사' })).toBeNull();
   });
 });
+
+describe('SearchPage 전체 tab', () => {
+  const row = (kind: string, id: number, extra: Record<string, unknown>) => ({
+    id, kind, diagname: `C/F.${id}.${kind[0].toUpperCase()}`, category: 'C', family: 'F', poly: id, hash: null, size: null, count: null,
+    section_type: null, cluster_id: null, member_count: null, subsig_count: null, register_date: '2026-12-15T09:00:00',
+    latest_date: '2026-12-15T09:00:00', expire_date: null, seen_count: null, score: 5, detect_ratio: null, is_except: false,
+    deployed: null, ...extra,
+  });
+  const items = [
+    row('hdb', 1, { hash: '6cee77848b962e124858e3c4a2d1c4e8', size: 91680, seen_count: 1, deployed: false }),
+    row('hsb', 2, { hash: '47872cc77f8e18cf642f868f23340a468e537e64521d9a3a416c8b84384d064b', size: 91648 }),
+    row('ihb', 3, { hash: 'f2d51a2671d997a4', count: 93, seen_count: 1, deployed: true }),
+    row('mdb', 4, { hash: '097bb15997f2890c', size: 1736258, section_type: 'code', seen_count: 39, deployed: true }),
+    row('ldb', 5, { cluster_id: 50003300, subsig_count: 3 }),
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    perms.keys = new Set(['view', 'export_csv']);
+    svc.getSummary.mockResolvedValue({ kinds: [{ kind: 'hdb', total: 2000134 }, { kind: 'hsb', total: 1 }, { kind: 'ihb', total: 110041 }, { kind: 'mdb', total: 380045 }, { kind: 'ldb', total: 3320 }] });
+    svc.listSignatures.mockResolvedValue({ items, next_cursor: null, has_more: false, total: 5, snapshot_idx: 1 });
+    svc.exportSignaturesCsv.mockResolvedValue({ blob: new Blob(['x']), filename: 'pattern-all-20261216-1030.csv' });
+  });
+
+  it('opens on 전체 when the address has no kind, with the sum of kinds', async () => {
+    renderPage('/');
+    await waitFor(() => expect(svc.listSignatures).toHaveBeenCalled());
+    expect(svc.listSignatures.mock.calls[0][0]).toBe('all');
+    const tab = screen.getByRole('tab', { name: /전체/ });
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByText('2,493,541')).toBeInTheDocument();
+    expect(screen.getAllByRole('tab')[0]).toBe(tab);
+    expect(screen.getByText('다섯 종류를 등록일 순으로 함께')).toBeInTheDocument();
+  });
+
+  it('shows kind · pattern value · detail columns with dashes for missing values', async () => {
+    renderPage('/');
+    await screen.findByText('C/F.1.H');
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(heads).toEqual(['종류', '진단명', '패턴 값', '세부', '등록일', '마지막 관측', '관측 수', '점수', '예외', '배포']);
+    const rows = screen.getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('HDB');
+    expect(rows[1]).toHaveTextContent('91,680 B');
+    expect(rows[3]).toHaveTextContent('함수 93개');
+    expect(rows[4]).toHaveTextContent('1,736,258 B · code');
+    expect(rows[5]).toHaveTextContent('클러스터 50003300');
+    expect(rows[5]).toHaveTextContent('서브시그 3개');
+    // HSB: 관측 수 · 배포 '-'
+    const hsbCells = rows[2].querySelectorAll('td');
+    expect(hsbCells[6].textContent).toBe('-');
+    expect(hsbCells[9].textContent).toBe('-');
+    expect(screen.queryByText('구분')).toBeNull();
+  });
+
+  it('keeps 배포 filter, hides 영역, and notes dropped HSB · LDB', async () => {
+    renderPage('/?deployed=1');
+    await screen.findByText('C/F.1.H');
+    expect(screen.getByRole('combobox', { name: '배포' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: '영역' })).toBeNull();
+    expect(screen.getByText('배포 정보는 HDB · IHB · MDB 에만 있어 HSB · LDB 는 빠졌습니다.')).toBeInTheDocument();
+    expect(svc.listSignatures.mock.calls[0]).toEqual(expect.arrayContaining(['all', { deployed: '1' }]));
+  });
+
+  it('16-char hash search shows 구분 and the hash routing note', async () => {
+    svc.listSignatures.mockResolvedValue({
+      items: [{ ...items[2], source: 'both', except_key: { id: 80000002, register_date: '2026-12-16T10:26:51', seen_count: 1, sample_id: 23, sample_pool: 'exception' } }],
+      next_cursor: null, has_more: false, total: 1, snapshot_idx: 1,
+    });
+    renderPage('/?q=f2d51a2671d997a4');
+    await screen.findByText('C/F.3.I');
+    expect(screen.getByText('구분')).toBeInTheDocument();
+    expect(screen.getByText('16자 해시 → IHB · MDB 패턴과 예외 키를 함께 찾았습니다. (32자 = HDB, 64자 = HSB)')).toBeInTheDocument();
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('2026-12-16');
+  });
+
+  it('switching tabs writes kind, 전체 drops it; CSV exports all', async () => {
+    renderPage('/?q=PerfAgent&section=code');
+    await screen.findByText('C/F.1.H');
+    fireEvent.click(screen.getByRole('button', { name: 'CSV 내보내기' }));
+    await waitFor(() => expect(svc.exportSignaturesCsv).toHaveBeenCalledWith('all', { q: 'PerfAgent' }));
+    fireEvent.click(screen.getByRole('tab', { name: /HDB/ }));
+    await waitFor(() => expect(svc.listSignatures.mock.lastCall?.[0]).toBe('hdb'));
+    expect(screen.getByRole('tab', { name: /HDB/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: /전체/ }));
+    await waitFor(() => expect(svc.listSignatures.mock.lastCall?.[0]).toBe('all'));
+  });
+
+  it('per-kind tab keeps its own columns', async () => {
+    svc.listSignatures.mockResolvedValue({ items: [items[0]], next_cursor: null, has_more: false, total: 1, snapshot_idx: 1 });
+    renderPage('/?kind=hdb');
+    await screen.findByText('C/F.1.H');
+    expect(svc.listSignatures.mock.calls[0][0]).toBe('hdb');
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['진단명', 'MD5', '크기', '등록일', '마지막 관측', '관측 수', '점수', '예외', '배포']);
+  });
+
+  it('opens the row kind detail from 전체', async () => {
+    svc.getSignature.mockResolvedValue({ ...items[3], sample: null, representative_sample: null, subsigs: [], exceptions: [] });
+    renderPage('/');
+    fireEvent.click(await screen.findByText('C/F.4.M'));
+    await waitFor(() => expect(svc.getSignature).toHaveBeenCalledWith('mdb', 4));
+  });
+});
