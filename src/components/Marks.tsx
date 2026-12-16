@@ -32,17 +32,18 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   );
 }
 
-/** 종류 · 영역 같은 짧은 꼬리표 (theme.md "토큰이 없는 값" Primary Soft · Tint) */
-export function Tag({ children }: { children: ReactNode }) {
+/** 종류 · 영역 같은 짧은 꼬리표 (theme.md "토큰이 없는 값" Primary Soft · Tint). tone="exc" 는 예외 키 (주황) */
+export function Tag({ children, tone }: { children: ReactNode; tone?: "exc" }) {
   const { theme, isDarkMode } = useThemeStore();
+  const exc = tone === "exc";
   return (
     <span
       style={{
         display: "inline-block",
         padding: "2px 8px",
         borderRadius: theme.radius.sm,
-        background: isDarkMode ? "#172554" : "#eff6ff",
-        color: isDarkMode ? "#93c5fd" : "#1d4ed8",
+        background: exc ? (isDarkMode ? "#451a03" : "#fef3c7") : isDarkMode ? "#172554" : "#eff6ff",
+        color: exc ? (isDarkMode ? "#fcd34d" : "#92400e") : isDarkMode ? "#93c5fd" : "#1d4ed8",
         fontSize: theme.fontSize.sm,
         whiteSpace: "nowrap",
       }}

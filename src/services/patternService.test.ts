@@ -17,7 +17,7 @@ describe('exportSignaturesCsv', () => {
     const [url, cfg] = api.get.mock.calls[0];
     expect(url).toBe('/api/pattern/signatures/hdb/export.csv');
     expect(cfg.responseType).toBe('blob');
-    expect(cfg.params).toEqual({ q: 'Perf', days: '7' });
+    expect(cfg.params).toEqual({ q: 'Perf', days: '7', with_except_keys: true });
     expect(r.filename).toBe('pattern-hdb-20261215-1030.csv');
   });
 

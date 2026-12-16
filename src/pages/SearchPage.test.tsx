@@ -8,6 +8,8 @@ const svc = vi.hoisted(() => ({
   listSignatures: vi.fn(),
   getSummary: vi.fn(),
   exportSignaturesCsv: vi.fn(),
+  getSignature: vi.fn(),
+  getExceptKey: vi.fn(),
 }));
 vi.mock('../services/patternService', () => svc);
 const saver = vi.hoisted(() => ({ saveBlob: vi.fn() }));
@@ -78,5 +80,83 @@ describe('SearchPage CSV export', () => {
     renderPage();
     await screen.findByRole('button', { name: 'CSV 내보내기' });
     expect(screen.queryByText('최대 100,000줄')).toBeNull();
+  });
+});
+
+describe('SearchPage except keys (IHB hash search)', () => {
+  const base = {
+    kind: 'ihb', category: null, family: null, poly: null, size: null, section_type: null, cluster_id: null, member_count: null,
+    subsig_count: null, expire_date: null, detect_ratio: null,
+  };
+  const merged = {
+    ...base, id: 90000710, diagname: 'UiTestTrojan/UiTestReg.0.I', category: 'UiTestTrojan', family: 'UiTestReg', poly: 0,
+    hash: 'f2d51a2671d997a4', count: 93, register_date: '2026-12-15T09:00:00', latest_date: '2026-12-14T09:00:00',
+    seen_count: 5, score: 20, is_except: true, deployed: false, source: 'both',
+    except_key: { id: 80000002, register_date: '2026-12-16T10:26:51', seen_count: 1, sample_id: 23, sample_pool: 'exception' },
+  };
+  const excOnly = {
+    ...base, id: null, diagname: null, hash: 'f2d51a2671d997a4', count: 86, register_date: null, latest_date: null,
+    seen_count: null, score: null, is_except: null, deployed: null, source: 'exception',
+    except_key: { id: 80000001, register_date: '2026-12-15T17:39:13', seen_count: 3, sample_id: null, sample_pool: null },
+  };
+  const detail = { ...merged, sample: null, representative_sample: null, subsigs: [], exceptions: [] };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    perms.keys = new Set(['view']);
+    svc.getSummary.mockResolvedValue({ kinds: [] });
+    svc.listSignatures.mockResolvedValue({ items: [merged, excOnly], next_cursor: null, has_more: false, total: 2, snapshot_idx: 1 });
+    svc.getSignature.mockResolvedValue(detail);
+    svc.getExceptKey.mockResolvedValue({
+      id: 80000002, kind: 'ihb', hash: 'f2d51a2671d997a4', count: 93, size: null, section_type: null,
+      register_date: '2026-12-16T10:26:51', seen_count: 1, sample_id: 23, sample_pool: 'exception',
+      sample: { id: 23, md5: '15662fb6cf1e64fea70216bca2d5bbb9', sha256: null, file_size: 91680 },
+    });
+  });
+
+  it('shows 구분 column, merged values and dashes for exception-only rows', async () => {
+    renderPage('/?kind=ihb&q=f2d51a2671d997a4');
+    expect(await screen.findByText('UiTestTrojan/UiTestReg.0.I')).toBeInTheDocument();
+    expect(screen.getByText('구분')).toBeInTheDocument();
+    expect(screen.getAllByText('예외 키')).toHaveLength(2);
+    // 합친 줄: 등록일 · 관측 수는 예외 키 값, 마지막 관측은 패턴 값
+    const rows = screen.getAllByRole('row');
+    expect(rows[1]).toHaveTextContent('2026-12-16');
+    expect(rows[1]).toHaveTextContent('2026-12-14');
+    expect(rows[1]).not.toHaveTextContent('2026-12-15');
+    // 예외 키만: 패턴 칸은 -
+    expect(rows[2]).toHaveTextContent('2026-12-15');
+    expect(rows[2].textContent).toContain('-');
+  });
+
+  it('hdb tab has no 구분 column', async () => {
+    svc.listSignatures.mockResolvedValue(page(0));
+    renderPage('/?kind=hdb');
+    await waitFor(() => expect(svc.listSignatures).toHaveBeenCalled());
+    expect(screen.queryByText('구분')).toBeNull();
+  });
+
+  it('merged row opens except key part above the pattern detail', async () => {
+    renderPage('/?kind=ihb&q=f2d51a2671d997a4');
+    fireEvent.click(await screen.findByText('UiTestTrojan/UiTestReg.0.I'));
+    expect(await screen.findByText('예외 키 표 정보')).toBeInTheDocument();
+    expect(svc.getExceptKey).toHaveBeenCalledWith('ihb', 80000002);
+    expect(svc.getSignature).toHaveBeenCalledWith('ihb', 90000710);
+    expect(await screen.findByText('15662fb6cf1e64fea70216bca2d5bbb9')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '진단명 복사' })).toBeInTheDocument();
+  });
+
+  it('exception-only row opens only the except key part', async () => {
+    svc.getExceptKey.mockResolvedValue({
+      id: 80000001, kind: 'ihb', hash: 'f2d51a2671d997a4', count: 86, size: null, section_type: null,
+      register_date: '2026-12-15T17:39:13', seen_count: 3, sample_id: null, sample_pool: null, sample: null,
+    });
+    renderPage('/?kind=ihb&q=f2d51a2671d997a4');
+    await screen.findByText('UiTestTrojan/UiTestReg.0.I');
+    fireEvent.click(screen.getAllByRole('row')[2]);
+    expect(await screen.findByText('근거 샘플이 없습니다')).toBeInTheDocument();
+    expect(svc.getExceptKey).toHaveBeenCalledWith('ihb', 80000001);
+    expect(svc.getSignature).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: '진단명 복사' })).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import { KIND_LABEL, errorText, fmtDate, fmtDateTime, fmtNum, rangeLabel } from 
 import { Badge, Mono, Muted, Tag, YesNo } from "./Marks";
 
 /** 왼쪽 이름 · 오른쪽 값 두 칸 목록 */
-function InfoList({ rows }: { rows: [string, ReactNode][] }) {
+export function InfoList({ rows }: { rows: [string, ReactNode][] }) {
   const { theme } = useThemeStore();
   return (
     <dl style={{ display: "grid", gridTemplateColumns: "148px minmax(0, 1fr)", gap: "10px 12px", margin: "0 0 20px", fontSize: theme.fontSize.base }}>
@@ -21,14 +21,14 @@ function InfoList({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
-function SectionTitle({ children }: { children: ReactNode }) {
+export function SectionTitle({ children }: { children: ReactNode }) {
   const { theme } = useThemeStore();
   return <p style={{ fontSize: theme.fontSize.lg, fontWeight: 700, margin: "0 0 10px" }}>{children}</p>;
 }
 
-const bytes = (n: number | null) => (n == null ? "-" : `${fmtNum(n)} B`);
+export const bytes = (n: number | null) => (n == null ? "-" : `${fmtNum(n)} B`);
 
-function sampleRows(s: SampleRef): [string, ReactNode][] {
+export function sampleRows(s: SampleRef): [string, ReactNode][] {
   return [
     ["MD5", <Mono wrap>{s.md5}</Mono>],
     ["SHA256", s.sha256 ? <Mono wrap>{s.sha256}</Mono> : <Muted>없음</Muted>],
@@ -61,8 +61,21 @@ function mainRows(d: Detail): [string, ReactNode][] {
   return rows;
 }
 
-/** 패턴 상세 — Drawer 안에 그린다. 근거 샘플(LDB 는 서브시그) · 예외 이력, 진단명 · 샘플 MD5 복사 */
-export function SignatureDetail({ kind, id, onClose }: { kind: Kind; id: number; onClose: () => void }) {
+/** 닫기 단추 (상세 머리) */
+export function CloseButton({ onClose }: { onClose: () => void }) {
+  return (
+    <Button type="button" variant="secondary" onClick={onClose} aria-label="닫기" style={{ padding: "4px 10px", display: "inline-flex", alignItems: "center" }}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    </Button>
+  );
+}
+
+/** 패턴 상세 — Drawer 안에 그린다. 근거 샘플(LDB 는 서브시그) · 예외 이력, 진단명 · 샘플 MD5 복사.
+ *  part: 예외 키 상세 아래 "패턴" 부분으로 넣을 때 — 머리(종류 · 진단명 · 닫기) 대신 "패턴" 꼬리표 한 줄 */
+export function SignatureDetail({ kind, id, onClose, part }: { kind: Kind; id: number; onClose?: () => void; part?: boolean }) {
   const { theme } = useThemeStore();
   const c = theme.colors;
   const [detail, setDetail] = useState<Detail | null>(null);
@@ -94,20 +107,22 @@ export function SignatureDetail({ kind, id, onClose }: { kind: Kind; id: number;
   const cell = { padding: "6px 8px", borderBottom: `1px solid ${c.border}`, textAlign: "left" as const, fontSize: theme.fontSize.base };
 
   return (
-    <div data-guide="pattern-detail" style={{ fontSize: theme.fontSize.base }}>
-      <div style={{ padding: "20px 24px", borderBottom: `1px solid ${c.border}`, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
-        <div style={{ minWidth: 0 }}>
-          <Tag>{KIND_LABEL[kind]}</Tag>
-          <h2 style={{ margin: "6px 0 0", fontSize: theme.fontSize.xl, overflowWrap: "anywhere" }}>{detail?.diagname ?? " "}</h2>
+    <div data-guide={part ? undefined : "pattern-detail"} style={{ fontSize: theme.fontSize.base }}>
+      {!part && (
+        <div style={{ padding: "20px 24px", borderBottom: `1px solid ${c.border}`, display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
+          <div style={{ minWidth: 0 }}>
+            <Tag>{KIND_LABEL[kind]}</Tag>
+            <h2 style={{ margin: "6px 0 0", fontSize: theme.fontSize.xl, overflowWrap: "anywhere" }}>{detail?.diagname ?? " "}</h2>
+          </div>
+          {onClose && <CloseButton onClose={onClose} />}
         </div>
-        <Button type="button" variant="secondary" onClick={onClose} aria-label="닫기" style={{ padding: "4px 10px", display: "inline-flex", alignItems: "center" }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </Button>
-      </div>
+      )}
       <div style={{ padding: "20px 24px" }}>
+        {part && (
+          <p style={{ margin: "0 0 14px" }}>
+            <Tag>패턴</Tag>
+          </p>
+        )}
         {!detail && !error && <p style={{ color: c.textMuted, margin: 0 }}>불러오는 중...</p>}
         {error && (
           <p role="alert" style={{ color: c.danger, margin: 0 }}>

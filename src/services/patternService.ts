@@ -1,6 +1,6 @@
 import apiClient from "@common/services/apiClient";
 import type { Page } from "@common/types/pagination";
-import type { Kind, SignatureDetail, SignatureFilters, SignatureRow, SignatureSummary } from "../types/pattern";
+import type { ExceptKeyDetail, Kind, SearchRow, SignatureDetail, SignatureFilters, SignatureSummary } from "../types/pattern";
 
 const BASE = "/api/pattern";
 
@@ -10,16 +10,21 @@ export async function listSignatures(
   cursor?: string,
   snapshotIdx?: number,
   size = 50,
-): Promise<Page<SignatureRow>> {
+): Promise<Page<SearchRow>> {
   const filters = Object.fromEntries(Object.entries(f).filter(([, v]) => v));
-  const res = await apiClient.get<Page<SignatureRow>>(`${BASE}/signatures/${kind}`, {
-    params: { ...filters, cursor, snapshot_idx: snapshotIdx, size },
+  // with_except_keys: IHB · MDB 해시 검색이면 예외 키 표도 같이 찾는다 (줄마다 source · except_key)
+  const res = await apiClient.get<Page<SearchRow>>(`${BASE}/signatures/${kind}`, {
+    params: { ...filters, with_except_keys: true, cursor, snapshot_idx: snapshotIdx, size },
   });
   return res.data;
 }
 
 export async function getSignature(kind: Kind, id: number): Promise<SignatureDetail> {
   return (await apiClient.get<SignatureDetail>(`${BASE}/signatures/${kind}/${id}`)).data;
+}
+
+export async function getExceptKey(kind: Kind, id: number): Promise<ExceptKeyDetail> {
+  return (await apiClient.get<ExceptKeyDetail>(`${BASE}/signatures/${kind}/except-keys/${id}`)).data;
 }
 
 export async function getSummary(): Promise<SignatureSummary> {
@@ -63,7 +68,7 @@ export async function exportSignaturesCsv(kind: Kind, f: SignatureFilters): Prom
   const filters = Object.fromEntries(Object.entries(f).filter(([, v]) => v));
   try {
     const res = await apiClient.get<Blob>(`${BASE}/signatures/${kind}/export.csv`, {
-      params: filters,
+      params: { ...filters, with_except_keys: true }, // 맨 앞 구분 칸 · 예외 키 줄 (목록과 같은 줄)
       responseType: "blob",
       timeout: 120000, // 최대 10만 줄 — 기본 10초로는 모자란다
     });

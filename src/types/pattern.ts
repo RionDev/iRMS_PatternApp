@@ -38,6 +38,31 @@ export interface SignatureRow {
   deployed: boolean | null;
 }
 
+/** 예외 키 표(exception_ihb · exception_mdb) 한 행 — 검색 줄에 붙는다 */
+export interface ExceptKeyRef {
+  id: number;
+  register_date: string;
+  seen_count: number;
+  sample_id: number | null;
+  sample_pool: "white" | "exception" | null;
+}
+
+/** 검색 목록 한 줄 (BE SearchRow). IHB · MDB 해시 검색이면 예외 키 줄도 온다.
+ *  - pattern: 패턴만 · both: 같은 키가 예외 키 표에도 있음 · exception: 예외 키만 (패턴 칸은 null) */
+export interface SearchRow extends Omit<SignatureRow, "id" | "diagname" | "category" | "family" | "poly" | "register_date" | "latest_date" | "score" | "is_except"> {
+  id: number | null;
+  diagname: string | null;
+  category: string | null;
+  family: string | null;
+  poly: number | null;
+  register_date: string | null;
+  latest_date: string | null;
+  score: number | null;
+  is_except: boolean | null;
+  source: "pattern" | "exception" | "both";
+  except_key: ExceptKeyRef | null;
+}
+
 export interface SampleRef {
   id: number;
   md5: string;
@@ -70,6 +95,21 @@ export interface SignatureDetail extends SignatureRow {
   /** ldb */
   subsigs: Subsig[];
   exceptions: ExceptionEvent[];
+}
+
+/** 예외 키 한 건 (BE ExceptKeyDetail). sample 은 sample_pool 이 exception 일 때만 */
+export interface ExceptKeyDetail {
+  id: number;
+  kind: Kind;
+  hash: string;
+  count: number | null;
+  size: number | null;
+  section_type: SectionType | null;
+  register_date: string;
+  seen_count: number;
+  sample_id: number | null;
+  sample_pool: "white" | "exception" | null;
+  sample: SampleRef | null;
 }
 
 export interface KindCount {
