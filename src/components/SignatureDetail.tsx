@@ -1,6 +1,8 @@
 import { Button } from "@common/components/Button";
+import { useFeatures } from "@common/hooks/useFeatures";
 import { useThemeStore } from "@common/stores/themeStore";
 import { useEffect, useState, type ReactNode } from "react";
+import { SAMPLE_APP, SAMPLE_SEARCH } from "../features";
 import { getSignature } from "../services/patternService";
 import type { Kind, SampleRef, SignatureDetail as Detail } from "../types/pattern";
 import { KIND_LABEL, errorText, fmtDate, fmtDateTime, fmtNum, rangeLabel } from "../utils/format";
@@ -27,6 +29,17 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 }
 
 export const bytes = (n: number | null) => (n == null ? "-" : `${fmtNum(n)} B`);
+
+/** 새 창 표시 아이콘 (샘플 앱에서 보기) */
+function ExternalIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" style={{ marginLeft: "6px", verticalAlign: "-2px" }}>
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+      <polyline points="15 3 21 3 21 9" />
+      <line x1="10" y1="14" x2="21" y2="3" />
+    </svg>
+  );
+}
 
 export function sampleRows(s: SampleRef): [string, ReactNode][] {
   return [
@@ -73,7 +86,8 @@ export function CloseButton({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** 패턴 상세 — Drawer 안에 그린다. 근거 샘플(LDB 는 서브시그) · 예외 이력, 진단명 · 샘플 MD5 복사.
+/** 패턴 상세 — Drawer 안에 그린다. 근거 샘플(LDB 는 서브시그) · 예외 이력, 진단명 · 샘플 MD5 복사,
+ *  샘플 앱에서 보기(새 탭 /sample/?hash=<MD5> — 근거 샘플은 샘플 앱과 같은 photon-db sample_malware, 샘플 앱 search 권한이 있을 때만).
  *  part: 예외 키 상세 아래 "패턴" 부분으로 넣을 때 — 머리(종류 · 진단명 · 닫기) 대신 "패턴" 꼬리표 한 줄 */
 export function SignatureDetail({ kind, id, onClose, part }: { kind: Kind; id: number; onClose?: () => void; part?: boolean }) {
   const { theme } = useThemeStore();
@@ -81,6 +95,7 @@ export function SignatureDetail({ kind, id, onClose, part }: { kind: Kind; id: n
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const canSampleSearch = useFeatures(SAMPLE_APP).can(SAMPLE_SEARCH);
 
   useEffect(() => {
     let active = true;
@@ -138,6 +153,16 @@ export function SignatureDetail({ kind, id, onClose, part }: { kind: Kind; id: n
               {detail.sample && (
                 <Button type="button" variant="secondary" onClick={() => copy("샘플 MD5를", detail.sample!.md5)}>
                   샘플 MD5 복사
+                </Button>
+              )}
+              {detail.sample && canSampleSearch && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => window.open(`${SAMPLE_APP}/?hash=${encodeURIComponent(detail.sample!.md5)}`, "_blank", "noopener")}
+                >
+                  샘플 앱에서 보기
+                  <ExternalIcon />
                 </Button>
               )}
             </div>

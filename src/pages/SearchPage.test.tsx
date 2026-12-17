@@ -168,6 +168,8 @@ describe('SearchPage except keys (IHB hash search)', () => {
     expect(svc.getSignature).toHaveBeenCalledWith('ihb', 90000710);
     expect(await screen.findByText('15662fb6cf1e64fea70216bca2d5bbb9')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: '진단명 복사' })).toBeInTheDocument();
+    // 예외 키 근거 샘플(예외 샘플)은 샘플 앱 검색 대상이 아니다
+    expect(screen.queryByRole('button', { name: '샘플 앱에서 보기' })).toBeNull();
   });
 
   it('exception-only row opens only the except key part', async () => {
@@ -284,5 +286,26 @@ describe('SearchPage 전체 tab', () => {
     renderPage('/');
     fireEvent.click(await screen.findByText('C/F.4.M'));
     await waitFor(() => expect(svc.getSignature).toHaveBeenCalledWith('mdb', 4));
+  });
+
+  it('샘플 앱에서 보기 opens the evidence sample in a new sample-app tab', async () => {
+    perms.keys = new Set(['view', 'search']);
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const sample = { id: 7, md5: 'd4e35a0dfcad3fc54a11d885df349f9a', sha256: null, file_size: 28399 };
+    svc.getSignature.mockResolvedValue({ ...items[3], sample, representative_sample: null, subsigs: [], exceptions: [] });
+    renderPage('/');
+    fireEvent.click(await screen.findByText('C/F.4.M'));
+    fireEvent.click(await screen.findByRole('button', { name: '샘플 앱에서 보기' }));
+    expect(open).toHaveBeenCalledWith('/sample/?hash=d4e35a0dfcad3fc54a11d885df349f9a', '_blank', 'noopener');
+    open.mockRestore();
+  });
+
+  it('샘플 앱에서 보기 hidden without sample search permission', async () => {
+    const sample = { id: 7, md5: 'd4e35a0dfcad3fc54a11d885df349f9a', sha256: null, file_size: 28399 };
+    svc.getSignature.mockResolvedValue({ ...items[3], sample, representative_sample: null, subsigs: [], exceptions: [] });
+    renderPage('/');
+    fireEvent.click(await screen.findByText('C/F.4.M'));
+    await screen.findByRole('button', { name: '샘플 MD5 복사' });
+    expect(screen.queryByRole('button', { name: '샘플 앱에서 보기' })).toBeNull();
   });
 });

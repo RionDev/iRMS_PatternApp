@@ -17,3 +17,7 @@ export const PatternFeature = {
   /** 수동 등록(+클러스터 편입) */
   REGISTER: "register",
 } as const;
+
+/** 샘플 앱 — 패턴 상세 "샘플 앱에서 보기" 는 샘플 앱 search 권한이 있을 때만 보인다 (값은 샘플 앱 features.ts 와 같음) */
+export const SAMPLE_APP = "/sample";
+export const SAMPLE_SEARCH = "search";
