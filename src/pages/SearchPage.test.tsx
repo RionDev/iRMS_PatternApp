@@ -14,6 +14,8 @@ const svc = vi.hoisted(() => ({
 vi.mock('../services/patternService', () => svc);
 const saver = vi.hoisted(() => ({ saveBlob: vi.fn() }));
 vi.mock('../utils/saveBlob', () => saver);
+const nav = vi.hoisted(() => ({ goTo: vi.fn() }));
+vi.mock('../utils/goTo', () => nav);
 
 import { SearchPage } from './SearchPage';
 
@@ -288,16 +290,14 @@ describe('SearchPage 전체 tab', () => {
     await waitFor(() => expect(svc.getSignature).toHaveBeenCalledWith('mdb', 4));
   });
 
-  it('샘플 앱에서 보기 opens the evidence sample in a new sample-app tab', async () => {
+  it('샘플 앱에서 보기 moves this tab to the sample app with the evidence sample', async () => {
     perms.keys = new Set(['view', 'search']);
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const sample = { id: 7, md5: 'd4e35a0dfcad3fc54a11d885df349f9a', sha256: null, file_size: 28399 };
     svc.getSignature.mockResolvedValue({ ...items[3], sample, representative_sample: null, subsigs: [], exceptions: [] });
     renderPage('/');
     fireEvent.click(await screen.findByText('C/F.4.M'));
     fireEvent.click(await screen.findByRole('button', { name: '샘플 앱에서 보기' }));
-    expect(open).toHaveBeenCalledWith('/sample/?hash=d4e35a0dfcad3fc54a11d885df349f9a', '_blank', 'noopener');
-    open.mockRestore();
+    expect(nav.goTo).toHaveBeenCalledWith('/sample/?hash=d4e35a0dfcad3fc54a11d885df349f9a');
   });
 
   it('샘플 앱에서 보기 hidden without sample search permission', async () => {
