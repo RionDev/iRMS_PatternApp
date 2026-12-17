@@ -30,7 +30,7 @@ const row = (id: number, extra = {}) => ({
   filesize: 179200, poly: 'D', release_state: 2, release_name: '등록(영구)', crc: ['00003000', '0C7D19A4', '41B2E9F7', '00002B80'],
   pattern_size: 179200, sha256: null, hash: null, sample_md5: MD5, third_name: 'Trojan-Ransom.Win32.PornoBlocker.ejla', register_date: '2026-12-16', ...extra,
 });
-const page = (items: unknown[], extra = {}) => ({ items, next_cursor: null, has_more: false, total: items.length, total_capped: false, total_from: 'count', snapshot_idx: 1, ...extra });
+const page = (items: unknown[], extra = {}) => ({ items, next_cursor: null, has_more: false, total: null, total_capped: false, order: 'recent', snapshot_idx: 1, ...extra });
 const detail = (extra = {}) => ({
   id: 10153900, kind: 'pe', sub_type: 1, sub_name: 'PE', release_state: 2, release_name: '등록(영구)', register_date: '2026-12-16',
   crc: ['00003000', '0C7D19A4', '41B2E9F7', '00002B80'], pattern_size: 179200, repair_state: 0, hash_flag: 4, cure_idx: 1000, except_flag: '0x0',
@@ -79,11 +79,11 @@ describe('Tachyon 패턴 목록', () => {
   });
 
   it('주소의 조건으로 부르고, 조건이 있으면 지금 탭만 숫자 · 하위 종류 칩', async () => {
-    svc.listTachyon.mockResolvedValue(page([row(1905936, { kind: 'ppe', sub_name: 'ELF' })], { total: null, has_more: true, next_cursor: 'c' }));
+    svc.listTachyon.mockResolvedValue(page([row(1905936, { kind: 'ppe', sub_name: 'ELF' })], { total: null, has_more: true, next_cursor: 'c', order: 'diag' }));
     svc.countTachyon.mockResolvedValue({ total: 294163, total_capped: false, total_from: 'count' });
     renderAt('/tachyon?kind=ppe&diag=Mirai&category=154&sub=30');
     await waitFor(() => expect(svc.listTachyon).toHaveBeenCalledWith('ppe', { diag: 'Mirai', category: '154', sub: '30' }, undefined, undefined, 50));
-    expect(await screen.findByText('294,163건')).toBeInTheDocument();
+    expect(await screen.findByText('294,163건 · 진단명순')).toBeInTheDocument(); // 진단명 조건이면 진단명순
     const tabs = screen.getByRole('tablist');
     expect(await within(tabs).findByText('294,163')).toBeInTheDocument();
     expect(within(tabs).queryByText('9,768,504')).toBeNull();
@@ -96,11 +96,12 @@ describe('Tachyon 패턴 목록', () => {
   it('목록을 먼저 그리고 건수는 따로 — 1만 건 넘음 · 건수를 세지 못함 · 10초 멈춤 · 몰림 안내', async () => {
     let done: (v: unknown) => void = () => undefined;
     svc.countTachyon.mockReturnValueOnce(new Promise((r) => (done = r)));
+    svc.listTachyon.mockResolvedValueOnce(page([row(10153900)], { has_more: true, next_cursor: 'c', order: 'diag' }));
     const r1 = renderAt('/tachyon?diag=Agent');
     expect(await screen.findByText('Trojan/W32.PornoBlocker.179200.D')).toBeInTheDocument();
-    expect(screen.getByText('세는 중… · 최근 등록순')).toBeInTheDocument();
+    expect(screen.getByText('세는 중… · 진단명순')).toBeInTheDocument();
     done({ total: 10000, total_capped: true, total_from: 'count' });
-    expect(await screen.findByText('1만 건 넘음 · 최근 등록순')).toBeInTheDocument();
+    expect(await screen.findByText('1만 건 넘음 · 진단명순')).toBeInTheDocument();
     expect(screen.getByText(/맞는 패턴이 1만 건을 넘어요/)).toBeInTheDocument();
     expect(screen.getByText('1 / 200+')).toBeInTheDocument();
     r1.unmount();
@@ -113,7 +114,7 @@ describe('Tachyon 패턴 목록', () => {
 
     svc.listTachyon.mockResolvedValueOnce(page([row(1)], { has_more: false }));
     const r3 = renderAt('/tachyon?md5=' + MD5);
-    expect(await screen.findByText('1건')).toBeInTheDocument();
+    expect(await screen.findByText('1건 · 최근 등록순')).toBeInTheDocument();
     expect(svc.countTachyon).toHaveBeenCalledTimes(2); // 첫 쪽에 다 들어오면 세지 않는다
     r3.unmount();
 

@@ -260,12 +260,15 @@ function Results({ kind, filters, conditioned, onRowClick, onCount }: {
   const [error, setError] = useState<string | null>(null);
   // null = 아직 모름(세는 중), "failed" = 건수 요청 자체가 실패
   const [meta, setMeta] = useState<TCount | "failed" | null>(null);
+  // 진단명 조건이면 BE 가 진단명 인덱스 순서로 준다 (운영 측정 판정)
+  const [order, setOrder] = useState<string>(filters.diag ? "diag" : "recent");
   const counting = useRef(false);
   const fetcher = useCallback(
     (cursor?: string, snapshotIdx?: number, size?: number) =>
       listTachyon(kind, filters, cursor, snapshotIdx, size).then(
         (p) => {
           setError(null);
+          if (p.order) setOrder(p.order);
           if (!cursor && !counting.current) {
             counting.current = true;
             if (!p.has_more) {
@@ -292,21 +295,22 @@ function Results({ kind, filters, conditioned, onRowClick, onCount }: {
   useEffect(() => onCount(conditioned ? countLabel : null), [countLabel, conditioned, onCount]);
 
   const failed = meta === "failed" || (known != null && known.total == null);
+  const sorted = order === "diag" ? "진단명순" : "최근 등록순";
   let head: string;
-  if (!conditioned) head = "최근 등록순";
-  else if (meta == null) head = "세는 중… · 최근 등록순";
-  else if (failed) head = "건수를 세지 못했어요 · 최근 등록순";
-  else if (known?.total_capped) head = "1만 건 넘음 · 최근 등록순";
-  else head = `${fmtNum(known?.total ?? 0)}건`;
+  if (!conditioned) head = sorted;
+  else if (meta == null) head = `세는 중… · ${sorted}`;
+  else if (failed) head = `건수를 세지 못했어요 · ${sorted}`;
+  else if (known?.total_capped) head = `1만 건 넘음 · ${sorted}`;
+  else head = `${fmtNum(known?.total ?? 0)}건 · ${sorted}`;
   const slow = error === TOO_SLOW || error === BUSY;
 
   return (
     <>
       {slow && <Note tone="warn">{error === TOO_SLOW ? `${TOO_SLOW} (흔한 이름 앞부분 · 넓은 타사 진단명처럼 맞는 게 너무 많을 때)` : BUSY}</Note>}
       {conditioned && known?.total_capped && !error && (
-        <Note tone="info">맞는 패턴이 1만 건을 넘어요. 숫자는 "1만 건 넘음"으로만 보이고, 목록은 최근 등록순으로 계속 넘길 수 있어요.</Note>
+        <Note tone="info">맞는 패턴이 1만 건을 넘어요. 숫자는 "1만 건 넘음"으로만 보이고, 목록은 {sorted}으로 계속 넘길 수 있어요.</Note>
       )}
-      {conditioned && failed && !error && <Note tone="info">건수를 세지 못했어요(10초 넘음). 목록은 최근 등록순으로 계속 넘길 수 있어요.</Note>}
+      {conditioned && failed && !error && <Note tone="info">건수를 세지 못했어요(10초 넘음). 목록은 {sorted}으로 계속 넘길 수 있어요.</Note>}
       <TableBlock guide="tachyon-table">
         <div style={{ fontSize: theme.fontSize.sm, color: theme.colors.textMuted, margin: "0 0 8px" }}>{head}</div>
         <style>{`.tachyon-table th, .tachyon-table td { padding-left: 10px !important; padding-right: 10px !important; }`}</style>

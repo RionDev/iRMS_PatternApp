@@ -31,6 +31,8 @@ export interface TPage {
   /** 늘 null — 건수는 GET /tachyon/{kind}/count 로 따로 */
   total: number | null;
   total_capped: boolean;
+  /** 정렬 — diag 진단명순(진단명 조건), reg 등록일 최근순, recent 최근 등록순 */
+  order: "diag" | "reg" | "recent";
   snapshot_idx: number;
 }
 
