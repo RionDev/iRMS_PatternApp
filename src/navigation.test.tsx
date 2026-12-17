@@ -4,6 +4,15 @@ import { navItems } from './navigation';
 const none = { canStats: false, canExcept: false, canRegister: false, view: 'week' as const, kind: null };
 
 describe('navItems', () => {
+  it('패턴 검색 group: Photon 패턴(/) · Tachyon 패턴(/tachyon)', () => {
+    const g = navItems(none)[0];
+    expect(g.label).toBe('패턴 검색');
+    expect('children' in g && g.children.map((c) => [c.label, c.to])).toEqual([
+      ['Photon 패턴', '/'],
+      ['Tachyon 패턴', '/tachyon'],
+    ]);
+  });
+
   it('navigation shows stats group only with stats feature', () => {
     const without = navItems(none);
     expect(without.map((i) => i.label)).toEqual(['패턴 검색']);

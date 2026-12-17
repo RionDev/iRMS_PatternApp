@@ -487,7 +487,7 @@ function SearchContent() {
 export function SearchPage() {
   const { can, loaded } = useFeatures(PATTERN_APP);
   return (
-    <PageShell title="패턴 검색" guide={SEARCH_GUIDE}>
+    <PageShell title="Photon 패턴" guide={SEARCH_GUIDE}>
       {loaded && (can(PatternFeature.VIEW) ? <SearchContent /> : <AppCenterMessage>패턴을 볼 권한이 없습니다</AppCenterMessage>)}
     </PageShell>
   );

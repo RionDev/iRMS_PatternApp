@@ -21,3 +21,5 @@ export const PatternFeature = {
 /** 샘플 앱 — 패턴 상세 "샘플 앱에서 보기" 는 샘플 앱 search 권한이 있을 때만 보인다 (값은 샘플 앱 features.ts 와 같음) */
 export const SAMPLE_APP = "/sample";
 export const SAMPLE_SEARCH = "search";
+/** 샘플 앱 다운로드 — Tachyon 패턴 상세 "샘플 받기 (ZIP)" 는 이 권한이 있을 때만 (BE 샘플 서비스가 같은 기능으로 막는다) */
+export const SAMPLE_DOWNLOAD = "download";

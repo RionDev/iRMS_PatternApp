@@ -6,6 +6,7 @@ import { SignupPage } from '@common/pages/SignupPage';
 import { useAuthStore } from '@common/stores/authStore';
 import { PageShell } from './components/PageShell';
 import { SearchPage } from './pages/SearchPage';
+import { TachyonPage } from './tachyon/TachyonPage';
 import { DeployPage, FamilyPage, RegisterPage, SamplePage } from './stats/pages/lazy';
 import { DiagPage } from './tools/pages/DiagPage';
 import { ExtractPage } from './tools/pages/ExtractPage';
@@ -48,6 +49,7 @@ export function App() {
       <Route path="/login" element={<LoginPage signupUrl="/pattern/signup" defaultRedirect="/pattern/" />} />
       <Route path="/signup" element={<SignupPage loginUrl="/pattern/login" />} />
       <Route path="/" element={<RequireAuth><SearchPage /></RequireAuth>} />
+      <Route path="/tachyon" element={<RequireAuth><TachyonPage /></RequireAuth>} />
       <Route path="/tools" element={<Navigate to="/tools/extract" replace />} />
       <Route path="/tools/extract" element={<RequireAuth><ExtractPage /></RequireAuth>} />
       <Route path="/tools/diag" element={<RequireAuth><DiagPage /></RequireAuth>} />

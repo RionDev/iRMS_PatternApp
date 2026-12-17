@@ -29,6 +29,12 @@ const toolsIcon = icon(
   </>,
 );
 
+/** 패턴 검색 하위 메뉴 — Photon 패턴(지금 검색 화면, 주소 / 그대로 — 샘플 앱 링크 · 즐겨찾기) · Tachyon 패턴(/tachyon) */
+export const SEARCH_PAGES = [
+  { path: "/", label: "Photon 패턴" },
+  { path: "/tachyon", label: "Tachyon 패턴" },
+] as const;
+
 /** 예외 · 등록 하위 메뉴 — 키 추출(except 또는 register), 진단명 예외(except) */
 export const TOOLS_PAGES = [
   { path: "/tools/extract", label: "키 추출" },
@@ -54,7 +60,7 @@ interface NavOptions {
 
 /** 패턴 앱 사이드바 — 예외 · 등록 그룹은 except 또는 register, 통계 그룹은 stats 기능이 있을 때만 (실제 차단은 BE) */
 export function navItems({ canStats, canExcept, canRegister, view, kind }: NavOptions): SidebarItem[] {
-  const items: SidebarItem[] = [{ label: "패턴 검색", to: "/", icon: searchIcon }];
+  const items: SidebarItem[] = [{ label: "패턴 검색", icon: searchIcon, children: SEARCH_PAGES.map((p) => ({ label: p.label, to: p.path })) }];
   if (canExcept || canRegister) {
     const pages = TOOLS_PAGES.filter((p) => p.path !== "/tools/diag" || canExcept);
     items.push({ label: "예외 · 등록", icon: toolsIcon, children: pages.map((p) => ({ label: p.label, to: p.path })) });

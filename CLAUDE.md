@@ -1,9 +1,10 @@
 # iRMS 패턴 App
 
-패턴 앱 — photon 패턴(HDB · HSB · IHB · MDB · LDB)을 종류 탭으로 찾아본다. API 는 BE `pattern_service`(`/api/pattern/*`). 검색 · 통계는 photon-db 읽기, 예외 · 등록 메뉴는 photon-db 에 쓴다(BE 가 쓰기 연결을 따로 가진다). 공개 API · 샘플 앱 링크는 없다.
+패턴 앱 — photon 패턴(HDB · HSB · IHB · MDB · LDB)과 Tachyon 패턴(isarc-db, 읽기만)을 종류 탭으로 찾아본다. API 는 BE `pattern_service`(`/api/pattern/*`), Tachyon 근거 샘플 받기만 샘플 앱 서비스(`/api/sample/tachyon/*`). 검색 · 통계는 photon-db 읽기, 예외 · 등록 메뉴는 photon-db 에 쓴다(BE 가 쓰기 연결을 따로 가진다).
 
 ## 책임
 
+- 메뉴 "패턴 검색" 그룹 아래 하위 메뉴 두 개(`navigation.tsx` `SEARCH_PAGES`): **Photon 패턴** `/`(지금 검색 화면, 주소 그대로 — 샘플 앱 링크 `/pattern/?…` · 즐겨찾기 안 깨짐, 화면 제목 "Photon 패턴") · **Tachyon 패턴** `/tachyon`(아래 "Tachyon 패턴"). 서로 섞지 않는다
 - 패턴 검색 `/` (`pages/SearchPage`): 종류 탭(맨 앞 전체, 탭 옆 숫자 = summary 전체 행 수 · 전체는 합, 오른쪽 = 탭 설명) · 검색 한 줄 · 표 · 행 클릭 시 Drawer 상세
 - 전체 탭(주소에 kind 가 없으면 이 탭 — 기본): BE `GET /signatures/all`(with_except_keys 안 보냄 — 16자 해시면 BE 가 늘 같이 찾음). 칸 `[구분] 종류 · 진단명 · 패턴 값 · 세부 · 등록일 · 마지막 관측 · 관측 수 · 점수 · 예외 · 배포`(패턴 값 = 해시 또는 LDB "클러스터 N", 세부 = 크기 / 함수 N개 / 크기 · 영역 / 서브시그 N개, 없는 값 "-"). 배포 거르기는 남기고(HSB · LDB 는 BE 가 빼고 표 위 한 줄 알림) 영역은 숨긴다. 해시 검색이면 길이별 종류를 표 위 한 줄로 알린다(16 IHB · MDB, 32 HDB, 64 HSB). 구분 칸은 16자 해시일 때만. 상세는 줄의 종류 상세 그대로. CSV `/signatures/all/export.csv`(칸 펼침)
 - 검색어는 진단명(`카테고리/패밀리.변종.종류글자`, 단어 하나면 패밀리 포함 · 카테고리 일치) 또는 해시 전체값. 해석은 BE 가 한다
@@ -16,7 +17,7 @@
   - `키 추출` /tools/extract: 파일 올리기 → phtracy 키 추출 → 결과 표에서 키를 골라 예외 창(except) · 등록 창(register). 작업은 만든 사람만 보고 24시간 뒤 지워진다
   - `진단명 예외` /tools/diag(except 만): 진단명을 줄마다 넣어 조회 → 조회된 패턴(호스트 전체 포함 선택)을 골라 예외 처리
   - API 는 BE `/api/pattern/jobs*` · `/api/pattern/register/*` · `/api/pattern/diag/*`
-- 250 데몬 정책 화면("데몬 관리")은 이 앱에 두지 않는다 — 샘플 앱 `/sample/daemons`. 메뉴는 `패턴 검색` + `예외 · 등록` 그룹(except 또는 register) + `통계` 그룹(stats 기능 있을 때만, `navigation.tsx`)
+- 250 데몬 정책 화면("데몬 관리")은 이 앱에 두지 않는다 — 샘플 앱 `/sample/daemons`. 메뉴는 `패턴 검색` 그룹(Photon · Tachyon) + `예외 · 등록` 그룹(except 또는 register) + `통계` 그룹(stats 기능 있을 때만, `navigation.tsx`)
 
 ## 고유 규칙
 
@@ -65,8 +66,19 @@
 - 샘플 앱 상세 "이 샘플이 근거인 패턴"이 `/pattern/?kind=<k>&sample=<md5>` · `/pattern/?sample=<md5>` 로 지금 탭을 넘겨 온다(뒤로 가기로 돌아감)
 - 근거 샘플로 거른 HSB 0 은 "등록된 HSB 패턴이 없습니다" 가 아니라 빈 결과
 
+## Tachyon 패턴 (`src/tachyon/`, 2026-12-17 목업 tachyon v3)
+
+- 탭 6개(PE · P2E · P3E · PPE · Script · Binary, 기본 PE — 주소에 kind 없음). 탭 숫자는 조건이 없으면 BE `/tachyon/summary`(통계 표, 매일 갱신), 조건이 있으면 지금 탭만 목록 건수("1만+" · "?"), 오른쪽 글도 "조건이 있으면 지금 탭 숫자만 다시 셈"
+- PPE · Script · Binary 는 하위 종류 칩(BE `/tachyon/subtypes` 이름 그대로, 주소 `sub`)
+- 검색 칸(두 줄): 조건 고르기 하나 — 샘플 MD5(여러 개, 붙여 넣은 줄바꿈은 `,` 로) · 진단명(분류 고르기 + 이름 앞부분, 주소 `diag`·`category`) · 타사 진단명(앞부분) · CRC 키(종류마다 형식) / 등록일(최근 N일 `days` → 부를 때 `from`) · 패턴 상태(`state` release_state `,`). 주소가 정본(뒤로 가기). 탭을 바꾸면 조건은 남고 CRC 키 · 하위 종류는 지운다(`format.toTParams`)
+- 표 칸은 종류마다(`TachyonPage` `columnsFor`): PE 계열 CRC1~4 · 파일 크기, Script CRC · SHA256, Binary 패턴 MD5. 샘플 MD5 는 줄여 보이고 없으면 "샘플 없음". 진단명 이름을 못 찾으면 `분류.?`
+- 건수 줄: 조건 없음 "최근 등록순", 있으면 "N건" · "1만 건 넘음"(+ 파란 안내) · "건수를 세지 못했어요"(+ 안내). BE 408 too_slow 는 주황 안내 "검색이 10초를 넘어 멈췄어요. 분류나 등록일로 좁혀 주세요." 쪽 넘김은 자체 `Pager`(건수를 모르면 "N 쪽", 1만 넘음은 "+")
+- 상세 서랍(`TachyonDetail`): 패턴 · 진단명 · 근거 샘플 · 예외 이력. "샘플 받기 (ZIP)" 는 샘플 앱 `download` 권한(`SAMPLE_DOWNLOAD`)이 있을 때만 — 열 때 `/api/sample/tachyon/{id}/file` 로 파일이 있는지 보고 없으면 끄고 "서버에 파일이 없어요", 근거 샘플이 없으면 "근거 샘플이 없는 패턴이에요". 받기 실패는 `file_missing` "저장소에 파일이 없어요. 저장 서버에서 지워졌거나 옮겨졌어요." / `fetch_failed` "저장소에 연결하지 못했어요. 잠시 뒤 다시 받아 주세요."(샘플 앱과 같은 말). "MD5 복사", "샘플 앱에서 보기"(BE `in_photon` + 샘플 앱 search 권한, `goTo('/sample/?hash=<md5>')` 지금 탭 이동)
+- 쓰기(패턴 수정 · 예외 처리 · 진단명 변경)는 없다(다음 차례). 테스트 `src/tachyon/TachyonPage.test.tsx`
+
 ## 사용 안내
 
 - `pattern/search@4`: 종류 탭(전체가 기본, 숫자는 근거 샘플 기준) · 검색(진단명 형식 예, 종류 글자, 전체 탭 해시 길이, 해시면 예외 키도) · 근거 샘플 칸 · 거르기 · 표(구분 칸) · CSV · 상세(첫 줄, 예외 키 상세). 2026-12-17 근거 샘플 단계를 더해 @3 → @4(한 번 다시 뜬다). 화면에 기능을 더하면 안내 단계도 같이 고친다
+- `pattern/tachyon@1`: Tachyon 종류 탭 · 하위 종류 · 검색(조건 고르기) · 거르기(1만 넘음 · 10초 멈춤) · 표 · 상세/샘플 받기(첫 줄). Photon 화면 guide id 는 그대로
 - `pattern/tools-extract`: 파일 올리기 · 내 작업 · 진행 · 거르기 · 결과 표 · 예외 · 등록 (`tools/utils/guide.ts`)
 - `pattern/stats-register` · `pattern/stats-family` · `pattern/stats-sample` · `pattern/stats-deploy`: 공통 앞 단계(메뉴 · 보기 · 종류 · 요약, `stats/utils/guide.ts`) + 화면 카드 + CSV
