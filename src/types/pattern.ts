@@ -137,4 +137,6 @@ export interface SignatureFilters {
   /** 기간 시작 · 끝 YYYY-MM-DD (통계 막대에서 넘어올 때). date_by 기준 */
   from?: string;
   to?: string;
+  /** 근거 샘플 MD5 (32자리 hex) — 그 샘플이 근거인 패턴만 (예외 · 화이트 샘플이면 IHB · MDB 예외 키 줄). 탭을 바꿔도 남는다 */
+  sample?: string;
 }

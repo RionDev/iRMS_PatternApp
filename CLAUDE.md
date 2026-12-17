@@ -58,8 +58,15 @@
 - 새 기능이면 BE 에 먼저 추가한다
 - FE 는 숨기기만 한다. 실제 차단은 BE `feature_dependency` 가 JWT·API 키 모두 같은 규칙으로 한다 (403). 상세: `common/docs/auth.md` "useFeatures"
 
+## 근거 샘플 칸 (2026-12-17, 목업 sample-pools v2 ④)
+
+- 모든 탭 검색바에 "근거 샘플"(MD5) 칸 — 주소 키 `sample`(`FILTER_KEYS`), 탭을 바꿔도 남고 × 로 지운다. 직접 넣으면 32자리 hex 만 받는다(아니면 요청 없이 "MD5 32자리")
+- BE `?sample=` 를 목록 · CSV · 탭 숫자(`getSummary(sample)`) 모두에 보낸다. 예외 · 화이트 근거 샘플이면 BE 가 IHB · MDB(· 전체) 줄에 `source` 를 줘 구분 칸이 보인다(`isKeyedSearch || items.some(source)`). 예외 키 줄 · 상세는 해시 검색과 같다
+- 샘플 앱 상세 "이 샘플이 근거인 패턴"이 `/pattern/?kind=<k>&sample=<md5>` · `/pattern/?sample=<md5>` 로 지금 탭을 넘겨 온다(뒤로 가기로 돌아감)
+- 근거 샘플로 거른 HSB 0 은 "등록된 HSB 패턴이 없습니다" 가 아니라 빈 결과
+
 ## 사용 안내
 
-- `pattern/search@3`: 종류 탭(전체가 기본) · 검색(진단명 형식 예, 종류 글자, 전체 탭 해시 길이, 해시면 예외 키도) · 거르기 · 표(구분 칸) · CSV · 상세(첫 줄, 예외 키 상세). 화면에 기능을 더하면 안내 단계도 같이 고친다
+- `pattern/search@4`: 종류 탭(전체가 기본, 숫자는 근거 샘플 기준) · 검색(진단명 형식 예, 종류 글자, 전체 탭 해시 길이, 해시면 예외 키도) · 근거 샘플 칸 · 거르기 · 표(구분 칸) · CSV · 상세(첫 줄, 예외 키 상세). 2026-12-17 근거 샘플 단계를 더해 @3 → @4(한 번 다시 뜬다). 화면에 기능을 더하면 안내 단계도 같이 고친다
 - `pattern/tools-extract`: 파일 올리기 · 내 작업 · 진행 · 거르기 · 결과 표 · 예외 · 등록 (`tools/utils/guide.ts`)
 - `pattern/stats-register` · `pattern/stats-family` · `pattern/stats-sample` · `pattern/stats-deploy`: 공통 앞 단계(메뉴 · 보기 · 종류 · 요약, `stats/utils/guide.ts`) + 화면 카드 + CSV

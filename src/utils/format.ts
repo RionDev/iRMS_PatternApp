@@ -28,6 +28,11 @@ export function isKeyedSearch(tab: Tab, q: string | undefined): boolean {
   return (tab === "all" || HAS_EXCEPT_KEYS.includes(tab)) && /^[0-9a-fA-F]{16}$/.test((q ?? "").trim());
 }
 
+/** 근거 샘플 칸 — MD5 32자리 16진수 */
+export function isMd5(v: string | undefined): boolean {
+  return /^[0-9a-fA-F]{32}$/.test((v ?? "").trim());
+}
+
 /** 전체 탭 해시 검색 — 길이로 종류를 고른다 (BE search_all.hash_kinds: 16 → IHB · MDB, 32 → HDB, 64 → HSB) */
 export function hashLength(q: string | undefined): 16 | 32 | 64 | null {
   const s = (q ?? "").trim();

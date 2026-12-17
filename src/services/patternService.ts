@@ -32,8 +32,9 @@ export async function getExceptKey(kind: Kind, id: number): Promise<ExceptKeyDet
   return (await apiClient.get<ExceptKeyDetail>(`${BASE}/signatures/${kind}/except-keys/${id}`)).data;
 }
 
-export async function getSummary(): Promise<SignatureSummary> {
-  return (await apiClient.get<SignatureSummary>(`${BASE}/signatures/summary`)).data;
+/** 탭 숫자 — sample(근거 샘플 MD5)을 주면 그 샘플로 거른 종류별 수 */
+export async function getSummary(sample?: string): Promise<SignatureSummary> {
+  return (await apiClient.get<SignatureSummary>(`${BASE}/signatures/summary`, { params: sample ? { sample } : undefined })).data;
 }
 
 function pad(n: number): string {

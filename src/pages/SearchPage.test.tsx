@@ -309,3 +309,84 @@ describe('SearchPage 전체 tab', () => {
     expect(screen.queryByRole('button', { name: '샘플 앱에서 보기' })).toBeNull();
   });
 });
+
+describe('SearchPage 근거 샘플 (sample=)', () => {
+  const MD5 = 'd4e35a0dfcad3fc54a11d885df349f9a';
+  const mdbRow = {
+    id: 80000001, kind: 'mdb', diagname: 'UiTestTrojan/UiTestAgent.200.M', category: 'UiTestTrojan', family: 'UiTestAgent', poly: 200,
+    hash: 'b0f5f0b99b52c2c9', size: 4623, count: null, section_type: 'code', cluster_id: null, member_count: null, subsig_count: null,
+    register_date: '2026-12-10T17:08:10', latest_date: '2026-12-13T17:08:10', expire_date: null, seen_count: 4, score: 27,
+    detect_ratio: 27, is_except: false, deployed: true,
+  };
+  const keyOnly = {
+    ...mdbRow, id: null, diagname: null, category: null, family: null, poly: null, hash: '0c0ffee0badc0de1', size: 8192,
+    register_date: null, latest_date: null, seen_count: null, score: null, is_except: null, deployed: null, source: 'exception',
+    except_key: { id: 90000526, register_date: '2026-12-17T11:35:35', seen_count: 1, sample_id: 2, sample_pool: 'white' },
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    perms.keys = new Set(['view', 'export_csv']);
+    svc.getSummary.mockResolvedValue({ kinds: [{ kind: 'hdb', total: 3 }, { kind: 'hsb', total: 0 }, { kind: 'ihb', total: 2 }, { kind: 'mdb', total: 2 }, { kind: 'ldb', total: 1 }] });
+    svc.listSignatures.mockResolvedValue({ items: [{ ...mdbRow, source: 'pattern', except_key: null }, keyOnly], next_cursor: null, has_more: false, total: 2, snapshot_idx: 1 });
+    svc.exportSignaturesCsv.mockResolvedValue({ blob: new Blob(['x']), filename: 'pattern-mdb.csv' });
+  });
+
+  it('reads sample from the address: list, tab numbers and the field use it', async () => {
+    renderPage(`/?kind=mdb&sample=${MD5}`);
+    await screen.findByText('UiTestTrojan/UiTestAgent.200.M');
+    expect(svc.listSignatures.mock.calls[0].slice(0, 2)).toEqual(['mdb', { sample: MD5 }]);
+    expect(svc.getSummary).toHaveBeenCalledWith(MD5);
+    expect(screen.getByRole('textbox', { name: '근거 샘플 MD5' })).toHaveValue(MD5);
+    // 탭 숫자도 근거 샘플 기준 — 전체 = 합 8
+    expect(screen.getByRole('tab', { name: /전체/ })).toHaveTextContent('8');
+    // 예외 · 화이트 근거 샘플이면 BE 가 source 를 준다 → 구분 칸
+    expect(screen.getByText('구분')).toBeInTheDocument();
+    expect(screen.getAllByRole('row')[2]).toHaveTextContent('예외 키');
+  });
+
+  it('keeps sample when switching tabs (also to 전체)', async () => {
+    renderPage(`/?kind=mdb&sample=${MD5}`);
+    await screen.findByText('UiTestTrojan/UiTestAgent.200.M');
+    fireEvent.click(screen.getByRole('tab', { name: /HDB/ }));
+    await waitFor(() => expect(svc.listSignatures.mock.lastCall?.slice(0, 2)).toEqual(['hdb', { sample: MD5 }]));
+    fireEvent.click(screen.getByRole('tab', { name: /전체/ }));
+    await waitFor(() => expect(svc.listSignatures.mock.lastCall?.slice(0, 2)).toEqual(['all', { sample: MD5 }]));
+  });
+
+  it('× clears the sample and the tab numbers go back to all patterns', async () => {
+    renderPage(`/?kind=mdb&q=UiTest&sample=${MD5}`);
+    await screen.findByText('UiTestTrojan/UiTestAgent.200.M');
+    fireEvent.click(screen.getByRole('button', { name: '근거 샘플 지우기' }));
+    await waitFor(() => expect(svc.listSignatures.mock.lastCall?.slice(0, 2)).toEqual(['mdb', { q: 'UiTest' }]));
+    await waitFor(() => expect(svc.getSummary).toHaveBeenLastCalledWith(undefined));
+    expect(screen.getByRole('textbox', { name: '근거 샘플 MD5' })).toHaveValue('');
+  });
+
+  it('typed MD5 searches (lowercased), a bad value is refused without a request', async () => {
+    renderPage('/?kind=hdb');
+    await waitFor(() => expect(svc.listSignatures).toHaveBeenCalled());
+    const input = screen.getByRole('textbox', { name: '근거 샘플 MD5' });
+    fireEvent.change(input, { target: { value: 'xyz' } });
+    const calls = svc.listSignatures.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    expect(await screen.findByText('MD5 32자리')).toBeInTheDocument();
+    expect(svc.listSignatures.mock.calls.length).toBe(calls);
+    fireEvent.change(input, { target: { value: MD5.toUpperCase() } });
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    await waitFor(() => expect(svc.listSignatures.mock.lastCall?.slice(0, 2)).toEqual(['hdb', { sample: MD5 }]));
+  });
+
+  it('CSV export carries the sample', async () => {
+    renderPage(`/?sample=${MD5}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'CSV 내보내기' }));
+    await waitFor(() => expect(svc.exportSignaturesCsv).toHaveBeenCalledWith('all', { sample: MD5 }));
+  });
+
+  it('HSB with a sample and 0 rows is an empty result, not "no HSB patterns"', async () => {
+    svc.listSignatures.mockResolvedValue(page(0));
+    renderPage(`/?kind=hsb&sample=${MD5}`);
+    await waitFor(() => expect(svc.listSignatures).toHaveBeenCalled());
+    expect(screen.queryByText('등록된 HSB 패턴이 없습니다')).toBeNull();
+  });
+});
