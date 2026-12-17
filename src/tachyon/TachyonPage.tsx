@@ -10,7 +10,7 @@ import { TableEmptyState } from "@common/components/TableEmptyState";
 import { useFeatures } from "@common/hooks/useFeatures";
 import { usePagedNav } from "@common/hooks/usePagedNav";
 import { useThemeStore } from "@common/stores/themeStore";
-import { useCallback, useEffect, useMemo, useState, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Mono, Muted } from "../components/Marks";
 import { PageShell } from "../components/PageShell";
@@ -22,6 +22,7 @@ import {
   PERIODS,
   STATES,
   T_KINDS,
+  BUSY,
   TOO_SLOW,
   condOf,
   hasCondition,
@@ -33,9 +34,9 @@ import {
   toTParams,
 } from "./format";
 import { ReleaseTag } from "./ReleaseTag";
-import { getTachyonCategories, getTachyonSubtypes, getTachyonSummary, listTachyon } from "./service";
+import { countTachyon, getTachyonCategories, getTachyonSubtypes, getTachyonSummary, listTachyon } from "./service";
 import { TachyonDetail } from "./TachyonDetail";
-import type { TCond, TFilters, TKind, TOption, TPage, TRow, TSubtypes, TSummary } from "./types";
+import type { TCond, TCount, TFilters, TKind, TOption, TRow, TSubtypes, TSummary } from "./types";
 
 const PAGE_SIZE = 50;
 
@@ -156,6 +157,7 @@ function KindTabs({ kind, summary, current, conditioned, onChange }: {
             role="tab"
             aria-selected={on}
             onClick={() => onChange(k.kind)}
+            title={conditioned ? undefined : k.kind === "ppe" ? "조건 없는 전체 건수 (10분마다 셈)" : "조건 없는 전체 건수 — 통계 표 값, 하루 늦을 수 있음"}
             style={{ background: "none", border: 0, borderBottom: `2px solid ${on ? c.primary : "transparent"}`, marginBottom: "-1px", padding: "10px 16px", fontFamily: theme.fontFamily, fontSize: theme.fontSize.base, fontWeight: 600, color: on ? c.primary : c.textMuted, cursor: "pointer", whiteSpace: "nowrap" }}
           >
             {k.label}
@@ -189,7 +191,7 @@ function SubChips({ options, value, onChange }: { options: TOption[]; value?: st
       </button>
       {options.map((o) => (
         <button key={o.id} type="button" style={chip(value === String(o.id))} aria-pressed={value === String(o.id)} onClick={() => onChange(String(o.id))}>
-          {o.name}
+          <span title={o.full_name}>{o.name}</span>
         </button>
       ))}
     </div>
@@ -246,7 +248,7 @@ function Pager({ page, total, capped, hasPrev, hasNext, onPrev, onNext, loading 
   );
 }
 
-/** 결과 — 쿼리마다 다시 마운트한다 (옛 응답 · 오류가 새 표에 남지 않게) */
+/** 결과 — 쿼리마다 다시 마운트한다 (옛 응답 · 오류가 새 표에 남지 않게). 목록을 먼저 그리고 건수는 따로 (리뷰 M1) */
 function Results({ kind, filters, conditioned, onRowClick, onCount }: {
   kind: TKind;
   filters: TFilters;
@@ -256,15 +258,25 @@ function Results({ kind, filters, conditioned, onRowClick, onCount }: {
 }) {
   const { theme } = useThemeStore();
   const [error, setError] = useState<string | null>(null);
-  const [meta, setMeta] = useState<Pick<TPage, "total" | "total_capped"> | null>(null);
+  // null = 아직 모름(세는 중), "failed" = 건수 요청 자체가 실패
+  const [meta, setMeta] = useState<TCount | "failed" | null>(null);
+  const counting = useRef(false);
   const fetcher = useCallback(
     (cursor?: string, snapshotIdx?: number, size?: number) =>
       listTachyon(kind, filters, cursor, snapshotIdx, size).then(
         (p) => {
           setError(null);
-          setMeta({ total: p.total, total_capped: p.total_capped });
-          // usePagedNav 는 total 숫자만 받는다 — 모르면 0 (쪽 넘김은 Pager 가 has_more 로)
-          return { ...p, total: p.total ?? 0 };
+          if (!cursor && !counting.current) {
+            counting.current = true;
+            if (!p.has_more) {
+              // 첫 쪽에 다 들어왔다 — 세지 않는다
+              setMeta({ total: p.items.length, total_capped: false, total_from: "count" });
+            } else {
+              countTachyon(kind, filters, p.snapshot_idx).then(setMeta, () => setMeta("failed"));
+            }
+          }
+          // usePagedNav 는 total 숫자만 받는다 — 쪽 넘김은 Pager 가 has_more 로
+          return { ...p, total: 0 };
         },
         (e: unknown) => {
           setError(tErrorText(e));
@@ -275,25 +287,26 @@ function Results({ kind, filters, conditioned, onRowClick, onCount }: {
   );
   const nav = usePagedNav<TRow>({ fetcher, size: PAGE_SIZE });
 
-  const countLabel = meta == null ? null : meta.total == null ? "?" : meta.total_capped ? "1만+" : fmtNum(meta.total);
+  const known = meta && meta !== "failed" ? meta : null;
+  const countLabel = meta == null ? null : meta === "failed" || meta.total == null ? "?" : meta.total_capped ? "1만+" : fmtNum(meta.total);
   useEffect(() => onCount(conditioned ? countLabel : null), [countLabel, conditioned, onCount]);
 
+  const failed = meta === "failed" || (known != null && known.total == null);
   let head: string;
   if (!conditioned) head = "최근 등록순";
-  else if (meta == null) head = "세는 중…";
-  else if (meta.total == null) head = "건수를 세지 못했어요 (10초 넘음) · 최근 등록순";
-  else if (meta.total_capped) head = "1만 건 넘음 · 최근 등록순";
-  else head = `${fmtNum(meta.total)}건`;
+  else if (meta == null) head = "세는 중… · 최근 등록순";
+  else if (failed) head = "건수를 세지 못했어요 · 최근 등록순";
+  else if (known?.total_capped) head = "1만 건 넘음 · 최근 등록순";
+  else head = `${fmtNum(known?.total ?? 0)}건`;
+  const slow = error === TOO_SLOW || error === BUSY;
 
   return (
     <>
-      {error === TOO_SLOW && <Note tone="warn">{TOO_SLOW} (흔한 이름 앞부분 · 넓은 타사 진단명처럼 맞는 게 너무 많을 때)</Note>}
-      {conditioned && meta?.total_capped && !error && (
+      {slow && <Note tone="warn">{error === TOO_SLOW ? `${TOO_SLOW} (흔한 이름 앞부분 · 넓은 타사 진단명처럼 맞는 게 너무 많을 때)` : BUSY}</Note>}
+      {conditioned && known?.total_capped && !error && (
         <Note tone="info">맞는 패턴이 1만 건을 넘어요. 숫자는 "1만 건 넘음"으로만 보이고, 목록은 최근 등록순으로 계속 넘길 수 있어요.</Note>
       )}
-      {conditioned && meta && meta.total == null && !error && (
-        <Note tone="info">건수를 세다 10초를 넘어 멈췄어요. 목록은 최근 등록순으로 계속 넘길 수 있어요.</Note>
-      )}
+      {conditioned && failed && !error && <Note tone="info">건수를 세지 못했어요(10초 넘음). 목록은 최근 등록순으로 계속 넘길 수 있어요.</Note>}
       <TableBlock guide="tachyon-table">
         <div style={{ fontSize: theme.fontSize.sm, color: theme.colors.textMuted, margin: "0 0 8px" }}>{head}</div>
         <style>{`.tachyon-table th, .tachyon-table td { padding-left: 10px !important; padding-right: 10px !important; }`}</style>
@@ -301,7 +314,7 @@ function Results({ kind, filters, conditioned, onRowClick, onCount }: {
           <BaseTable items={nav.items} columns={columnsFor(kind, nav.items[0])} rowKey={(r) => r.id} onRowClick={onRowClick} />
         </div>
         {nav.loading && nav.items.length === 0 && <TableEmptyState>불러오는 중...</TableEmptyState>}
-        {!nav.loading && error && error !== TOO_SLOW && (
+        {!nav.loading && error && !slow && (
           <TableEmptyState>
             <span role="alert" style={{ color: theme.colors.danger }}>
               {error}
@@ -310,8 +323,9 @@ function Results({ kind, filters, conditioned, onRowClick, onCount }: {
         )}
         {!nav.loading && !error && nav.items.length === 0 && <TableEmptyState>조건에 맞는 패턴이 없어요</TableEmptyState>}
         <div style={{ marginTop: "auto" }}>
-          <Pager page={nav.page} total={meta?.total ?? null} capped={meta?.total_capped ?? false} hasPrev={nav.hasPrev} hasNext={nav.hasNext} onPrev={nav.prev} onNext={nav.next} loading={nav.loading} />
+          <Pager page={nav.page} total={known?.total ?? null} capped={known?.total_capped ?? false} hasPrev={nav.hasPrev} hasNext={nav.hasNext} onPrev={nav.prev} onNext={nav.next} loading={nav.loading} />
         </div>
+        {!conditioned && <div style={{ fontSize: theme.fontSize.sm, color: theme.colors.textMuted, textAlign: "right" }}>탭 숫자 = 통계 표 값, 하루 늦을 수 있음 (PPE 는 10분마다 셈)</div>}
       </TableBlock>
     </>
   );
@@ -438,7 +452,13 @@ function TachyonContent() {
   const [params, setParams] = useSearchParams();
   const kindParam = params.get("kind");
   const kind: TKind = isTKind(kindParam) ? kindParam : "pe";
-  const query = params.toString();
+  // 열린 상세(id)는 주소에 두되 목록 쿼리에서는 뺀다 — 서랍을 열고 닫아도 표가 다시 불리지 않게 (리뷰 M12)
+  const query = useMemo(() => {
+    const p = new URLSearchParams(params);
+    p.delete("id");
+    return p.toString();
+  }, [params]);
+  const openId = Number(params.get("id")) || null;
   const applied = useMemo(() => readTFilters(new URLSearchParams(query)), [query]);
   const conditioned = hasCondition(applied);
 
@@ -451,12 +471,20 @@ function TachyonContent() {
     getTachyonCategories().then(setCategories, () => setCategories([]));
   }, []);
 
-  const [selected, setSelected] = useState<TRow | null>(null);
   const [count, setCount] = useState<string | null>(null);
 
+  const open = (r: TRow) => {
+    const p = new URLSearchParams(params);
+    p.set("id", String(r.id));
+    setParams(p);
+  };
+  const close = () => {
+    const p = new URLSearchParams(params);
+    p.delete("id");
+    setParams(p, { replace: true });
+  };
   const changeKind = (k: TKind) => {
     if (k === kind) return;
-    setSelected(null);
     setParams(toTParams(k, applied, true));
   };
   const setSub = (v?: string) => setParams(toTParams(kind, { ...applied, sub: v }));
@@ -469,9 +497,9 @@ function TachyonContent() {
       <KindTabs kind={kind} summary={summary} current={count} conditioned={conditioned} onChange={changeKind} />
       {subOptions && <SubChips options={subOptions} value={applied.sub} onChange={setSub} />}
       <SearchForm kind={kind} applied={applied} categories={categories} onSearch={search} onReset={reset} />
-      <Results key={`${kind}?${query}`} kind={kind} filters={applied} conditioned={conditioned} onRowClick={setSelected} onCount={setCount} />
-      <Drawer isOpen={selected !== null} onClose={() => setSelected(null)} width="600px">
-        {selected && <TachyonDetail key={`${kind}-${selected.id}`} kind={kind} id={selected.id} onClose={() => setSelected(null)} />}
+      <Results key={`${kind}?${query}`} kind={kind} filters={applied} conditioned={conditioned} onRowClick={open} onCount={setCount} />
+      <Drawer isOpen={openId !== null} onClose={close} width="600px">
+        {openId !== null && <TachyonDetail key={`${kind}-${openId}`} kind={kind} id={openId} onClose={close} />}
       </Drawer>
     </>
   );

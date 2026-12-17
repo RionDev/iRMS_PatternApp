@@ -1,6 +1,6 @@
 import apiClient from "@common/services/apiClient";
 import { toApiParams } from "./format";
-import type { TDetail, TFileStatus, TFilters, TKind, TOption, TPage, TSubtypes, TSummary } from "./types";
+import type { TCount, TDetail, TFileStatus, TFilters, TKind, TOption, TPage, TSubtypes, TSummary } from "./types";
 
 const BASE = "/api/pattern/tachyon";
 /** 샘플 받기는 샘플 앱 서비스 (샘플 앱 download 권한, 같은 ZIP 비밀번호) */
@@ -11,6 +11,15 @@ const LIST_TIMEOUT = 30000;
 export async function listTachyon(kind: TKind, f: TFilters, cursor?: string, snapshotIdx?: number, size = 50): Promise<TPage> {
   const res = await apiClient.get<TPage>(`${BASE}/${kind}`, {
     params: { ...toApiParams(f), cursor, snapshot_idx: snapshotIdx, size },
+    timeout: LIST_TIMEOUT,
+  });
+  return res.data;
+}
+
+/** 건수 — 목록을 먼저 그린 뒤 따로 (서버가 10초에서 끊고 total null) */
+export async function countTachyon(kind: TKind, f: TFilters, snapshotIdx?: number): Promise<TCount> {
+  const res = await apiClient.get<TCount>(`${BASE}/${kind}/count`, {
+    params: { ...toApiParams(f), snapshot_idx: snapshotIdx },
     timeout: LIST_TIMEOUT,
   });
   return res.data;

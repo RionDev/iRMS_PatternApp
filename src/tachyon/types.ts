@@ -28,12 +28,19 @@ export interface TPage {
   items: TRow[];
   next_cursor: string | null;
   has_more: boolean;
-  /** 조건이 없으면 통계 표 값, 있으면 센 값(1만까지). 세다 10초를 넘으면 null */
+  /** 늘 null — 건수는 GET /tachyon/{kind}/count 로 따로 */
+  total: number | null;
+  total_capped: boolean;
+  snapshot_idx: number;
+}
+
+/** GET /tachyon/{kind}/count */
+export interface TCount {
+  /** 조건이 없으면 통계 표 값(PPE 는 센 값), 있으면 센 값(1만까지). 세다 10초를 넘으면 null */
   total: number | null;
   /** 1만 건을 넘음 */
   total_capped: boolean;
   total_from: "stats" | "count";
-  snapshot_idx: number;
 }
 
 export interface TSummary {
@@ -43,6 +50,8 @@ export interface TSummary {
 export interface TOption {
   id: number;
   name: string;
+  /** 하위 종류 — tachyon_filetype_desc 이름 그대로 (name 은 줄인 것) */
+  full_name?: string;
 }
 
 export interface TSubtypes {

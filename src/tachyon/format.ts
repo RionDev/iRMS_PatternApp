@@ -107,10 +107,14 @@ export function shortMd5(md5: string): string {
 /** 목록 · 상세 오류 문구 — too_slow 는 좁혀 달라는 말 */
 export const TOO_SLOW = "검색이 10초를 넘어 멈췄어요. 분류나 등록일로 좁혀 주세요.";
 
+/** 동시 실행 자리가 없을 때 (BE 429 busy) */
+export const BUSY = "검색이 몰려 있어요. 잠시 뒤 다시 해 주세요.";
+
 export function tErrorText(e: unknown): string {
   if (axios.isAxiosError(e)) {
     const detail = e.response?.data?.detail;
     if (detail === "too_slow" || e.response?.status === 408) return TOO_SLOW;
+    if (detail === "busy") return BUSY;
     if (typeof detail === "string") return detail;
     if (Array.isArray(detail)) return "검색 조건 형식이 맞지 않아요";
     if (e.code === "ECONNABORTED") return TOO_SLOW;
@@ -129,11 +133,14 @@ export const DOWNLOAD_FAIL: Record<string, string> = {
   not_found: "근거 샘플을 찾지 못했어요.",
 };
 
+/** 상태 코드가 없거나(연결 끊김 · 시간 초과) 5xx 면 저장소 탓이 아닐 수 있다 — 일반 문구 (리뷰 M11) */
+export const DOWNLOAD_FAIL_GENERIC = "받지 못했어요. 잠시 뒤 다시 해 주세요.";
+
 export function downloadFailText(e: unknown): string {
   const detail = axios.isAxiosError(e) ? e.response?.data?.detail : undefined;
   if (typeof detail === "string" && DOWNLOAD_FAIL[detail]) return DOWNLOAD_FAIL[detail];
   if (axios.isAxiosError(e) && e.response?.status === 403) return "샘플을 받을 권한이 없어요";
-  return DOWNLOAD_FAIL.fetch_failed;
+  return DOWNLOAD_FAIL_GENERIC;
 }
 
 /** 최근 N일 → 등록일 시작 (YYYY-MM-DD, 오늘 포함 N일) */
