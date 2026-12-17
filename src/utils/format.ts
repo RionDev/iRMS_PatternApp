@@ -28,6 +28,19 @@ export function isKeyedSearch(tab: Tab, q: string | undefined): boolean {
   return (tab === "all" || HAS_EXCEPT_KEYS.includes(tab)) && /^[0-9a-fA-F]{16}$/.test((q ?? "").trim());
 }
 
+/** 구분 칸을 보일까 — BE 와 같은 규칙 (리뷰 반영 2026-12-17, 화면 · CSV 같게 · 쪽마다 바뀌지 않게)
+ *  - IHB · MDB(· 전체 탭) 16자 해시 검색
+ *  - 근거 샘플로 거른 IHB · MDB 탭, 또는 전체 탭(해시가 32 · 64자라 HDB · HSB 만 찾는 경우 빼고) */
+export function showsSourceColumn(tab: Tab, f: { q?: string; sample?: string }): boolean {
+  if (isKeyedSearch(tab, f.q)) return true;
+  if (!f.sample) return false;
+  if (tab === "all") {
+    const len = hashLength(f.q);
+    return len !== 32 && len !== 64;
+  }
+  return HAS_EXCEPT_KEYS.includes(tab);
+}
+
 /** 근거 샘플 칸 — MD5 32자리 16진수 */
 export function isMd5(v: string | undefined): boolean {
   return /^[0-9a-fA-F]{32}$/.test((v ?? "").trim());

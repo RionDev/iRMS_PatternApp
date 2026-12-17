@@ -23,7 +23,7 @@ import { exportSignaturesCsv, getSummary, listSignatures } from "../services/pat
 import type { Kind, SearchRow, SignatureFilters, SignatureSummary, Tab } from "../types/pattern";
 import { saveBlob } from "../utils/saveBlob";
 import { Button } from "@common/components/Button";
-import { EXPORT_CSV_MAX_ROWS, HAS_DEPLOY, HAS_SECTION, KIND_LABEL, SECTIONS, errorText, filtersFor, fmtDate, fmtNum, hashLength, isKeyedSearch, isKind, isMd5 } from "../utils/format";
+import { EXPORT_CSV_MAX_ROWS, HAS_DEPLOY, HAS_SECTION, KIND_LABEL, SECTIONS, errorText, filtersFor, fmtDate, fmtNum, hashLength, isKind, isMd5, showsSourceColumn } from "../utils/format";
 
 const PAGE_SIZE = 50;
 
@@ -259,8 +259,8 @@ function SearchResults({ kind, filters, onRowClick }: { kind: Tab; filters: Sign
       <PagedTable
       guide="pattern-table"
       nav={nav}
-      // 구분 칸: IHB · MDB 해시 검색, 또는 예외 · 화이트 근거 샘플(BE 가 줄마다 source 를 준다)
-      columns={columnsFor(kind, nav.items[0], isKeyedSearch(kind, filters.q) || nav.items.some((r) => r.source != null))}
+      // 구분 칸: IHB · MDB 해시 검색, 또는 근거 샘플로 거른 IHB · MDB · 전체 탭 — BE · CSV 와 같은 규칙(쪽마다 바뀌지 않음)
+      columns={columnsFor(kind, nav.items[0], showsSourceColumn(kind, filters))}
       rowKey={rowKey}
       onRowClick={onRowClick}
       empty="조건에 맞는 패턴이 없습니다"
