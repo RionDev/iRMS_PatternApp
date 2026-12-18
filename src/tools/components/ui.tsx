@@ -79,7 +79,7 @@ export function Dialog({ title, onClose, children, foot }: { title: string; onCl
   const { theme } = useThemeStore();
   return (
     <Modal isOpen title={title} onClose={onClose} maxWidth={860} staticBackdrop>
-      <div role="dialog" aria-label={title} style={{ width: "min(812px, 80vw)", color: theme.colors.text, fontSize: theme.fontSize.base }}>
+      <div style={{ width: "min(812px, 80vw)", color: theme.colors.text, fontSize: theme.fontSize.base }}>
         {children}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", borderTop: `1px solid ${theme.colors.border}`, marginTop: "16px", paddingTop: "12px" }}>
           {foot}

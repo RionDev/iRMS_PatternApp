@@ -132,7 +132,8 @@ describe('DiagPage', () => {
     await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(svc.getDiagOp.mock.calls.length).toBe(calls); // 끝나면 멈춘다
     // 반영한 줄은 표에서 예외됨이 되고 고르기에서 빠진다
-    fireEvent.click(within(dlg).getByRole('button', { name: '닫기' }));
+    const closes = within(dlg).getAllByRole('button', { name: '닫기' }); // 위 ✕ 와 아래 줄 닫기 — 아래 것
+    fireEvent.click(closes[closes.length - 1]);
     expect(screen.queryByRole('checkbox', { name: 'Trojan/Generic.88.M' })).toBeNull();
     expect(screen.getByRole('button', { name: '예외… (0)' })).toBeDisabled();
   });
